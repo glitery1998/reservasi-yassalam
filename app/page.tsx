@@ -165,6 +165,13 @@ function WelcomeSplash({
             <div className="mt-10 grid grid-cols-2 gap-3 sm:gap-4 animate-fadeInUp">
               <button onClick={() => handleOutletPicked("solo")} className="py-5 px-2 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold text-sm sm:text-base transition-all active:scale-[0.98] shadow-xl shadow-[#C8973E]/20 tracking-wide">Solo</button>
               <button onClick={() => handleOutletPicked("jogja")} className="py-5 px-2 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold text-sm sm:text-base transition-all active:scale-[0.98] shadow-xl shadow-[#C8973E]/20 tracking-wide">Yogyakarta</button>
+              {/* Outlet baru: tampil sebagai "segera hadir", belum bisa dipilih */}
+              {["Semarang", "Surabaya"].map((kota) => (
+                <button key={kota} type="button" disabled aria-disabled="true" className="py-3 px-2 rounded-xl border-2 border-dashed border-[#C8973E]/35 bg-[#C8973E]/5 text-[#C8973E]/55 font-bold text-sm sm:text-base tracking-wide cursor-not-allowed flex flex-col items-center justify-center gap-0.5">
+                  {kota}
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C8973E]/45">Segera hadir</span>
+                </button>
+              ))}
             </div>
             <button onClick={() => setPendingAction(null)} className="mt-5 text-sm text-[#C8973E]/60 hover:text-[#C8973E] transition-colors">← Kembali</button>
           </>
