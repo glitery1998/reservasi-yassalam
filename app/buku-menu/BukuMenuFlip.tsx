@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import HTMLFlipBook from "react-pageflip";
-import { CoverPage, Page } from "../MenuFlipbook";
+import { CoverPage, muatSekitar, Page } from "../MenuFlipbook";
 
 type FlipApi = { pageFlip: () => { flipNext: () => void; flipPrev: () => void } | undefined };
 
@@ -48,6 +48,10 @@ export default function BukuMenuFlip({ halaman }: { halaman: string[] }) {
   const [mendatar, setMendatar] = useState(() => window.innerWidth >= 640);
   const total = halaman.length + 1; // + sampul depan
   const n = halaman.length;
+  // Halaman pertama disiapkan lebih dulu; sisanya dimuat sedikit demi sedikit saat buku dibalik
+  useEffect(() => {
+    muatSekitar(halaman, 0, 2);
+  }, [halaman]);
 
   // posisi = indeks halaman kiri yang tampil (0 = sampul). Bentangan: sampul + hal 1, hal 2-3, dst.
   const label = mendatar
@@ -80,6 +84,7 @@ export default function BukuMenuFlip({ halaman }: { halaman: string[] }) {
         onFlip={(e: { data: number }) => {
           setPosisi(e.data);
           bunyi();
+          muatSekitar(halaman, e.data);
         }}
         onInit={(e: { data: { mode: string } }) => setMendatar(e.data?.mode === 'landscape')}
         onChangeOrientation={(e: { data: string }) => setMendatar(e.data === 'landscape')}

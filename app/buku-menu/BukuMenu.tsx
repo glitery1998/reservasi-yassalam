@@ -17,7 +17,7 @@ type Mode = "buku" | "daftar";
 
 export default function BukuMenu() {
   const [mode, setMode] = useState<Mode>("buku");
-  const halaman = halamanMenu();
+  const [halaman] = useState(halamanMenu);
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-[#1a0f07] text-[#FDF6EC]">
@@ -35,7 +35,7 @@ export default function BukuMenu() {
           <h1 className="mt-3 font-serif text-3xl italic text-[#C8973E]">Buku Menu</h1>
           <p className="mt-2 text-sm text-[#e8dcc8]/70">Yassalam Arabian Resto &amp; Catering</p>
 
-          <div className="mt-6 inline-flex rounded-full border border-[#C8973E]/40 bg-[#1a0f07]/70 p-1 backdrop-blur" role="tablist" aria-label="Cara melihat menu">
+          <div className="mt-6 inline-flex rounded-full border border-[#C8973E]/40 bg-[#1a0f07]/80 p-1" role="tablist" aria-label="Cara melihat menu">
             {(
               [
                 ["buku", "Buka buku"],

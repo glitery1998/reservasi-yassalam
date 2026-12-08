@@ -4,14 +4,30 @@ import HTMLFlipBook from "react-pageflip";
 
 export const TOTAL_PAGES = 31;
 /** Gambar halaman menu, dipakai juga oleh /buku-menu */
-export const halamanMenu = () => Array.from({ length: TOTAL_PAGES }, (_, i) => `/menu/menu-${String(i + 1).padStart(2, "0")}.jpg`);
+// WebP (sekitar 40% lebih kecil dari JPG aslinya; JPG tetap disimpan untuk gambar pratinjau link)
+export const halamanMenu = () => Array.from({ length: TOTAL_PAGES }, (_, i) => `/menu/menu-${String(i + 1).padStart(2, "0")}.webp`);
+
+// Gambar halaman tidak dimuat sekaligus (dulu 31 gambar, sekitar 11 MB, membuat HP tersendat). Halaman yang belum terlihat
+// disembunyikan buku (display: none) sehingga loading="lazy" menundanya; beberapa halaman di depan dimuat lebih dulu
+// supaya saat dibalik gambarnya sudah siap.
+const sudahDimuat = new Set<string>();
+export function muatSekitar(halaman: string[], indeks: number, maju = 3) {
+  for (let i = Math.max(0, indeks - 1); i <= Math.min(halaman.length - 1, indeks + maju); i++) {
+    const src = halaman[i];
+    if (sudahDimuat.has(src)) continue;
+    sudahDimuat.add(src);
+    const img = new Image();
+    img.decoding = "async";
+    img.src = src;
+  }
+}
 
 export const Page = forwardRef<HTMLDivElement, { image: string; pageNumber: number }>(
   ({ image, pageNumber }, ref) => {
     return (
       <div ref={ref} className="bg-transparent relative">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={image} alt={`Halaman menu ${pageNumber}`} className="w-full h-full object-contain" />
+        <img src={image} alt={`Halaman menu ${pageNumber}`} loading="lazy" decoding="async" width={1200} height={1697} className="w-full h-full object-contain" />
       </div>
     );
   }
@@ -94,7 +110,7 @@ export const CoverPage = forwardRef<HTMLDivElement, { type: "front" | "back" }>(
 CoverPage.displayName = "CoverPage";
 
 export default function MenuFlipbook() {
-  const pages = Array.from({ length: TOTAL_PAGES }, (_, i) => `/menu/menu-${String(i + 1).padStart(2, "0")}.jpg`);
+  const [pages] = useState(halamanMenu);
   const [hasInteracted, setHasInteracted] = useState(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const pageFlipBufferRef = useRef<AudioBuffer | null>(null);
@@ -109,6 +125,9 @@ export default function MenuFlipbook() {
       .catch(() => {});
     return () => { ctx.close(); };
   }, []);
+
+  // Dua halaman pertama disiapkan lebih dulu; sisanya menyusul saat buku dibalik
+  useEffect(() => { muatSekitar(pages, 0, 2); }, [pages]);
 
   function playPageFlip() {
     const ctx = audioCtxRef.current;
@@ -139,7 +158,7 @@ export default function MenuFlipbook() {
         drawShadow={false}
         maxShadowOpacity={0.5}
         flippingTime={700}
-        onFlip={() => { setHasInteracted(true); playPageFlip(); }}
+        onFlip={(e: { data: number }) => { setHasInteracted(true); playPageFlip(); muatSekitar(pages, e.data); }}
         className="rounded-2xl overflow-hidden shadow-[0_2px_0_#e8dcc8,0_4px_0_#ddd0b8,0_6px_0_#d2c4a8,0_8px_20px_rgba(0,0,0,0.25)]"
       >
         {/* Cover depan */}
