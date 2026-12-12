@@ -2,7 +2,7 @@
 import { forwardRef, useState, useRef, useEffect } from "react";
 import HTMLFlipBook from "react-pageflip";
 
-export const TOTAL_PAGES = 31;
+export const TOTAL_PAGES = 34;
 /** Gambar halaman menu, dipakai juga oleh /buku-menu */
 // WebP (sekitar 40% lebih kecil dari JPG aslinya; JPG tetap disimpan untuk gambar pratinjau link)
 export const halamanMenu = () => Array.from({ length: TOTAL_PAGES }, (_, i) => `/menu/menu-${String(i + 1).padStart(2, "0")}.webp`);

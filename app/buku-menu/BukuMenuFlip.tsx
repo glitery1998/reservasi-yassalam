@@ -6,8 +6,8 @@ import { CoverPage, muatSekitar, Page } from "../MenuFlipbook";
 type FlipApi = { pageFlip: () => { flipNext: () => void; flipPrev: () => void } | undefined };
 
 // Buku menu ukuran besar untuk /buku-menu. Di layar lebar buku langsung terbuka: sampul di kiri, halaman 1 di kanan (seperti buku
-// menu di halaman awal reservasi). Di HP satu halaman (usePortrait). Tanpa sampul belakang, supaya jumlah halaman genap dan
-// bentangan terakhir tidak menyisakan sisi kosong.
+// menu di halaman awal reservasi). Di HP satu halaman (usePortrait). Sampul belakang hanya ditambahkan bila jumlah halaman menu
+// genap, supaya jumlah lembar (sampul + halaman) selalu genap dan bentangan terakhir tidak menyisakan sisi kosong.
 // Suara membalik halaman, sama dengan buku menu di halaman awal reservasi (MenuFlipbook)
 function useSuaraBalik() {
   const ctxRef = useRef<AudioContext | null>(null);
@@ -46,7 +46,9 @@ export default function BukuMenuFlip({ halaman }: { halaman: string[] }) {
   const bunyi = useSuaraBalik();
   // Perkiraan awal (komponen ini hanya dimuat di browser); dipastikan lagi oleh onInit dan onChangeOrientation
   const [mendatar, setMendatar] = useState(() => window.innerWidth >= 640);
-  const total = halaman.length + 1; // + sampul depan
+  // Sampul depan + halaman menu harus genap; bila ganjil, ditutup sampul belakang
+  const tutup = (halaman.length + 1) % 2 === 1;
+  const total = halaman.length + 1 + (tutup ? 1 : 0);
   const n = halaman.length;
   // Halaman pertama disiapkan lebih dulu; sisanya dimuat sedikit demi sedikit saat buku dibalik
   useEffect(() => {
@@ -60,7 +62,9 @@ export default function BukuMenuFlip({ halaman }: { halaman: string[] }) {
       : `Halaman ${posisi}${posisi + 1 <= n ? `-${posisi + 1}` : ''} dari ${n}`
     : posisi === 0
       ? 'Sampul'
-      : `Halaman ${posisi} dari ${n}`;
+      : posisi > halaman.length
+        ? 'Sampul belakang'
+        : `Halaman ${posisi} dari ${n}`;
   const diAkhir = posisi >= (mendatar ? total - 2 : total - 1);
 
   return (
@@ -94,6 +98,7 @@ export default function BukuMenuFlip({ halaman }: { halaman: string[] }) {
         {halaman.map((img, i) => (
           <Page key={img} image={img} pageNumber={i + 1} />
         ))}
+        {tutup && <CoverPage type="back" />}
       </HTMLFlipBook>
 
       <div className="mt-5 flex items-center gap-3">
