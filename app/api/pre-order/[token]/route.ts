@@ -10,9 +10,15 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ token: str
   const { token } = await ctx.params;
   if (!UUID_RE.test(token)) return NextResponse.json({ error: "Pesanan tidak ditemukan" }, { status: 404 });
 
-  const { data: po } = await supabaseAdmin.from("PreOrder")
-    .select("Id, kode, outlet, nama, tanggal, jam, cara, alamat, catatan, subtotal, pajak, total, dp_amount, nama_pengirim, status, alasan_tolak, created_at")
-    .eq("token", token).maybeSingle();
+  const KOLOM = "Id, kode, outlet, nama, tanggal, jam, cara, alamat, catatan, subtotal, pajak, total, dp_amount, nama_pengirim, status, alasan_tolak, created_at";
+  type Baris = { Id: number; outlet: string; [k: string]: unknown };
+  const ambil = async (kolom: string) => {
+    const r = await supabaseAdmin.from("PreOrder").select(kolom).eq("token", token).maybeSingle();
+    return { po: r.data as unknown as Baris | null, error: r.error };
+  };
+  let { po, error } = await ambil(KOLOM + ", ongkir");
+  // Kolom ongkir belum ada (SQL 02 belum dijalankan)
+  if (error && /ongkir/i.test(error.message)) ({ po, error } = await ambil(KOLOM));
   if (!po) return NextResponse.json({ error: "Pesanan tidak ditemukan" }, { status: 404 });
 
   const { data: items } = await supabaseAdmin.from("PreOrderItem")

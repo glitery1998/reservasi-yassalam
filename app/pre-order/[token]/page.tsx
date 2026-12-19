@@ -5,7 +5,7 @@ import Image from "next/image";
 
 type Pesanan = {
   kode: string; outlet: string; nama: string; tanggal: string; jam: string; cara: string; alamat: string | null; catatan: string | null;
-  subtotal: number; pajak: number; total: number; dp_amount: number; nama_pengirim: string; status: string; alasan_tolak: string | null; created_at: string;
+  subtotal: number; pajak: number; ongkir?: number; total: number; dp_amount: number; nama_pengirim: string; status: string; alasan_tolak: string | null; created_at: string;
 };
 type Item = { nama: string; varian_nama: string | null; addon_nama: string[]; jumlah: number; subtotal: number; catatan: string | null };
 
@@ -45,7 +45,8 @@ export default function StatusPreOrderPage() {
 
   const { pesanan: p, items } = data;
   const st = STATUS[p.status] ?? STATUS.menunggu;
-  const sisa = Math.max(0, p.total - p.dp_amount);
+  const ongkir = p.cara === "antar" ? p.ongkir ?? 0 : 0;
+  const sisa = Math.max(0, p.total + ongkir - p.dp_amount);
 
   return (
     <div className="min-h-screen bg-[#FDF6EC] pb-12">
@@ -85,7 +86,8 @@ export default function StatusPreOrderPage() {
           <div className="border-t border-[#E8DCC8] mt-4 pt-3 space-y-1 text-sm">
             <div className="flex justify-between text-[#8B7355]"><span>Subtotal</span><span>{rp(p.subtotal)}</span></div>
             {p.pajak > 0 && <div className="flex justify-between text-[#8B7355]"><span>Pajak</span><span>{rp(p.pajak)}</span></div>}
-            <div className="flex justify-between text-[#5C3D1A] font-bold"><span>Total</span><span>{rp(p.total)}</span></div>
+            {ongkir > 0 && <div className="flex justify-between text-[#8B7355]"><span>Ongkos kirim</span><span>{rp(ongkir)}</span></div>}
+            <div className="flex justify-between text-[#5C3D1A] font-bold"><span>Total</span><span>{rp(p.total + ongkir)}</span></div>
             <div className="flex justify-between text-[#1F6B40] font-bold"><span>DP ditransfer</span><span>{rp(p.dp_amount)}</span></div>
             <div className="flex justify-between text-[#5C3D1A] font-bold"><span>Sisa dibayar saat {p.cara === "antar" ? "diantar" : "diambil"}</span><span>{rp(sisa)}</span></div>
           </div>
