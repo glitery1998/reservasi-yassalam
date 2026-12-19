@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { supabase } from "../supabase";
@@ -24,6 +24,19 @@ function menitDari(jam: string | undefined) {
   const m = /^(\d{1,2})[:.](\d{2})/.exec((jam || "").trim());
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
+const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const tglBagian = (iso: string) => {
+  const d = new Date(iso + "T00:00:00Z");
+  return { hari: HARI[d.getUTCDay()], tgl: d.getUTCDate(), bulan: BULAN[d.getUTCMonth()] };
+};
+// Jam dikelompokkan per waktu supaya pelanggan hanya melihat beberapa pilihan sekaligus
+const WAKTU = [
+  { k: "pagi", label: "Pagi", dari: 0, sampai: 11 * 60 + 59 },
+  { k: "siang", label: "Siang", dari: 12 * 60, sampai: 14 * 60 + 59 },
+  { k: "sore", label: "Sore", dari: 15 * 60, sampai: 17 * 60 + 59 },
+  { k: "malam", label: "Malam", dari: 18 * 60, sampai: 24 * 60 },
+] as const;
 const jamTeks = (menit: number) => `${String(Math.floor(menit / 60)).padStart(2, "0")}:${String(menit % 60).padStart(2, "0")}`;
 
 /** Perkecil foto bukti transfer supaya di bawah 4 MB dan cepat terkirim lewat sinyal HP. */
@@ -62,6 +75,8 @@ function PreOrderForm() {
 
   const [tanggal, setTanggal] = useState("");
   const [jam, setJam] = useState("");
+  const [waktu, setWaktu] = useState<string>("");
+  const tglLainRef = useRef<HTMLInputElement>(null);
   const [cara, setCara] = useState<"ambil" | "antar">("ambil");
   const [alamat, setAlamat] = useState("");
   const [keranjang, setKeranjang] = useState<Baris[]>([]);
@@ -136,6 +151,10 @@ function PreOrderForm() {
     for (let m = Math.ceil(aturan.buka / 30) * 30; m <= aturan.tutup; m += 30) out.push(jamTeks(m));
     return out;
   }, [aturan.buka, aturan.tutup]);
+  const kelompokJam = WAKTU.map((w) => ({ ...w, jam: pilihanJam.filter((j) => { const m = menitDari(j) ?? 0; return m >= w.dari && m <= w.sampai; }) })).filter((w) => w.jam.length > 0);
+  const waktuAktif = kelompokJam.find((w) => w.k === waktu) ?? kelompokJam.find((w) => w.jam.includes(jam)) ?? kelompokJam[0];
+  const tanggalCepat = Array.from({ length: Math.min(14, aturan.maxHari - aturan.minHari + 1) }, (_, i) => addDays(tglMin, i));
+  const liburPada = (iso: string) => libur.some((l) => l.tanggal_mulai <= iso && l.tanggal_selesai >= iso);
 
   const subtotal = keranjang.reduce((s, b) => s + b.satuan * b.jumlah, 0);
   const pajak = 0; // Pre-Order tanpa pajak, sama seperti PO di POS
@@ -246,10 +265,15 @@ function PreOrderForm() {
             <p className="text-xs text-white/70">Yassalam {OUTLET_LABEL[outlet]}</p>
           </div>
         </div>
-        <div className="max-w-2xl mx-auto px-4 pb-4 grid grid-cols-3 gap-2 text-xs font-bold">
-          {["Jadwal", "Menu", "Data & Bayar"].map((t, i) => (
-            <div key={t} className={`rounded-lg py-2 text-center ${langkah === i + 1 ? "bg-[#C8973E] text-white" : langkah > i + 1 ? "bg-[#C8973E]/30 text-[#F1E2C4]" : "bg-white/10 text-white/60"}`}>{i + 1}. {t}</div>
-          ))}
+        <div className="max-w-2xl mx-auto px-4 pb-4">
+          <div className="grid grid-cols-3 gap-1.5">
+            {["Jadwal", "Menu", "Data & Bayar"].map((t, i) => (
+              <div key={t}>
+                <div className={`h-1 rounded-full ${langkah >= i + 1 ? "bg-[#C8973E]" : "bg-white/15"}`} />
+                <p className={`mt-1.5 text-[11px] font-semibold ${langkah === i + 1 ? "text-[#E9C77E]" : "text-white/50"}`}>{t}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -257,38 +281,82 @@ function PreOrderForm() {
         <p className="text-center text-[#8B7355] py-16">Memuat menu…</p>
       ) : langkah === 1 ? (
         /* ===== LANGKAH 1: JADWAL ===== */
-        <div className="max-w-2xl mx-auto px-4 mt-6 space-y-5">
-          <div className="bg-white border border-[#E8DCC8] rounded-2xl p-5 space-y-5">
-            <div>
-              <label htmlFor="tgl" className={labelCls}>Tanggal</label>
-              <input id="tgl" type="date" min={tglMin} max={tglMax} value={tanggal} onChange={(e) => setTanggal(e.target.value)} className={inputCls} />
-              <p className="text-xs text-[#8B7355] mt-1.5">Pre Order paling cepat untuk {aturan.minHari <= 1 ? "besok" : `${aturan.minHari} hari lagi`}, paling jauh {aturan.maxHari} hari ke depan.</p>
-              {liburTerpilih && <p className="text-sm text-[#A33A2F] font-bold mt-2">Outlet libur di tanggal ini{liburTerpilih.alasan ? `: ${liburTerpilih.alasan}` : ""}. Pilih tanggal lain.</p>}
+        <div className="max-w-2xl mx-auto px-4 mt-6 space-y-7">
+          <section>
+            <h2 className="text-[15px] font-bold text-[#5C3D1A] mb-3">Kapan pesanannya?</h2>
+            <div className="-mx-4 px-4 scroll-px-4 flex gap-2 overflow-x-auto pb-1 snap-x">
+              {tanggalCepat.map((t) => {
+                const b = tglBagian(t);
+                const tutup = liburPada(t);
+                const aktif = tanggal === t;
+                return (
+                  <button
+                    key={t}
+                    disabled={tutup}
+                    onClick={() => setTanggal(t)}
+                    className={`snap-start shrink-0 w-[68px] rounded-2xl py-3 text-center border transition ${aktif ? "bg-[#1a0f07] border-[#1a0f07] text-white shadow-md" : tutup ? "bg-[#F4EEE4] border-transparent text-[#C9B89C]" : "bg-white border-[#EADFCB] text-[#5C3D1A] hover:border-[#C8973E]"}`}
+                  >
+                    <span className={`block text-[11px] font-semibold ${aktif ? "text-[#E9C77E]" : "text-[#A08A6A]"}`}>{t === addDays(hariIni, 1) ? "Besok" : b.hari}</span>
+                    <span className="block text-xl font-bold leading-tight mt-0.5">{b.tgl}</span>
+                    <span className={`block text-[11px] ${aktif ? "text-white/70" : "text-[#A08A6A]"}`}>{tutup ? "Libur" : b.bulan}</span>
+                  </button>
+                );
+              })}
+              <button
+                onClick={() => (tglLainRef.current?.showPicker ? tglLainRef.current.showPicker() : tglLainRef.current?.click())}
+                className={`relative shrink-0 w-[68px] rounded-2xl py-3 text-center border border-dashed ${tanggal && !tanggalCepat.includes(tanggal) ? "bg-[#1a0f07] border-[#1a0f07] text-white" : "bg-white border-[#D9C7A6] text-[#8B7355]"}`}
+              >
+                {tanggal && !tanggalCepat.includes(tanggal) ? (
+                  <>
+                    <span className="block text-[11px] font-semibold text-[#E9C77E]">{tglBagian(tanggal).hari}</span>
+                    <span className="block text-xl font-bold leading-tight mt-0.5">{tglBagian(tanggal).tgl}</span>
+                    <span className="block text-[11px] text-white/70">{tglBagian(tanggal).bulan}</span>
+                  </>
+                ) : (
+                  <span className="block text-[11px] font-semibold leading-snug pt-2">Tanggal<br />lain</span>
+                )}
+                <input ref={tglLainRef} type="date" min={tglMin} max={tglMax} value={tanggal} onChange={(e) => setTanggal(e.target.value)} className="absolute inset-0 opacity-0 pointer-events-none" tabIndex={-1} aria-label="Pilih tanggal lain" />
+              </button>
             </div>
-            <div>
-              <p className={labelCls}>Jam</p>
-              <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                {pilihanJam.map((j) => (
-                  <button key={j} onClick={() => setJam(j)} className={`py-2.5 rounded-xl text-sm font-bold border-2 ${jam === j ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-white border-[#E8DCC8] text-[#5C3D1A]"}`}>{j}</button>
-                ))}
-              </div>
+            {liburTerpilih && <p className="text-sm text-[#A33A2F] font-semibold mt-2">Outlet libur di tanggal ini{liburTerpilih.alasan ? `: ${liburTerpilih.alasan}` : ""}. Pilih tanggal lain.</p>}
+          </section>
+
+          <section>
+            <h2 className="text-[15px] font-bold text-[#5C3D1A] mb-3">Jam berapa?</h2>
+            <div className="bg-[#F1E7D6] rounded-2xl p-1 grid gap-1" style={{ gridTemplateColumns: `repeat(${kelompokJam.length}, minmax(0, 1fr))` }}>
+              {kelompokJam.map((w) => (
+                <button key={w.k} onClick={() => setWaktu(w.k)} className={`py-2 rounded-xl text-sm font-semibold transition ${waktuAktif?.k === w.k ? "bg-white text-[#5C3D1A] shadow-sm" : "text-[#8B7355]"}`}>
+                  {w.label}
+                </button>
+              ))}
             </div>
-            <div>
-              <p className={labelCls}>Cara terima pesanan</p>
-              <div className="grid grid-cols-2 gap-3">
-                {(["ambil", "antar"] as const).map((c) => (
-                  <button key={c} onClick={() => setCara(c)} className={`py-3 rounded-xl font-bold border-2 ${cara === c ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-white border-[#E8DCC8] text-[#5C3D1A]"}`}>{c === "ambil" ? "Ambil di outlet" : "Diantar"}</button>
-                ))}
-              </div>
-              {cara === "antar" && (
-                <div className="mt-3">
-                  <label htmlFor="alamat" className={labelCls}>Alamat pengantaran</label>
-                  <textarea id="alamat" rows={3} value={alamat} onChange={(e) => setAlamat(e.target.value)} placeholder="Nama jalan, nomor rumah, patokan" className={inputCls} />
-                  <p className="text-xs text-[#8B7355] mt-1.5">Ongkos kirim dikonfirmasi admin lewat WhatsApp.</p>
-                </div>
-              )}
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 mt-3">
+              {waktuAktif?.jam.map((j) => (
+                <button key={j} onClick={() => setJam(j)} className={`h-11 rounded-xl text-sm font-bold border transition ${jam === j ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-white border-[#EADFCB] text-[#5C3D1A] hover:border-[#C8973E]"}`}>
+                  {j.replace(":", ".")}
+                </button>
+              ))}
             </div>
-          </div>
+          </section>
+
+          <section>
+            <h2 className="text-[15px] font-bold text-[#5C3D1A] mb-3">Diambil atau diantar?</h2>
+            <div className="grid grid-cols-2 gap-3">
+              {([
+                { k: "ambil", judul: "Ambil sendiri", ket: `Di outlet ${OUTLET_LABEL[outlet]}`, ikon: "M4 10h16l-1.5 9h-13zM8 10V7a4 4 0 0 1 8 0v3" },
+                { k: "antar", judul: "Diantar", ket: "Ongkir via WhatsApp", ikon: "M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" },
+              ] as const).map((c) => (
+                <button key={c.k} onClick={() => setCara(c.k)} className={`text-left rounded-2xl p-4 border transition ${cara === c.k ? "bg-[#FBF3E4] border-[#C8973E] ring-1 ring-[#C8973E]" : "bg-white border-[#EADFCB]"}`}>
+                  <svg viewBox="0 0 24 24" className={`w-6 h-6 ${cara === c.k ? "text-[#A67B2E]" : "text-[#B9A483]"}`} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={c.ikon} /></svg>
+                  <span className="block font-bold text-[#5C3D1A] mt-2">{c.judul}</span>
+                  <span className="block text-xs text-[#8B7355] mt-0.5">{c.ket}</span>
+                </button>
+              ))}
+            </div>
+            {cara === "antar" && (
+              <textarea id="alamat" rows={3} value={alamat} onChange={(e) => setAlamat(e.target.value)} placeholder="Alamat lengkap: jalan, nomor rumah, patokan" aria-label="Alamat pengantaran" className={`${inputCls} mt-3`} />
+            )}
+          </section>
         </div>
       ) : langkah === 2 ? (
         /* ===== LANGKAH 2: MENU ===== */
@@ -402,6 +470,12 @@ function PreOrderForm() {
               <div className="flex-1 min-w-0">
                 <p className="text-xs text-[#8B7355]">{jumlahPorsi} item</p>
                 <p className="font-bold text-[#5C3D1A]">{rp(subtotal)}</p>
+              </div>
+            )}
+            {langkah === 1 && tanggal && jam && (
+              <div className="min-w-0">
+                <p className="text-xs text-[#8B7355]">{tglBagian(tanggal).hari}, {tglBagian(tanggal).tgl} {tglBagian(tanggal).bulan}</p>
+                <p className="font-bold text-[#5C3D1A]">{jam.replace(":", ".")} · {cara === "ambil" ? "Ambil" : "Diantar"}</p>
               </div>
             )}
             {langkah === 1 && <button disabled={!jadwalSiap} onClick={() => setLangkah(2)} className="flex-1 h-14 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold disabled:opacity-40">Lanjut pilih menu</button>}
