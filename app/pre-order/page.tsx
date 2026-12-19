@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { supabase } from "../supabase";
@@ -30,14 +30,6 @@ const tglBagian = (iso: string) => {
   const d = new Date(iso + "T00:00:00Z");
   return { hari: HARI[d.getUTCDay()], tgl: d.getUTCDate(), bulan: BULAN[d.getUTCMonth()] };
 };
-// Jam dikelompokkan per waktu supaya pelanggan hanya melihat beberapa pilihan sekaligus
-const WAKTU = [
-  { k: "pagi", label: "Pagi", dari: 0, sampai: 11 * 60 + 59 },
-  { k: "siang", label: "Siang", dari: 12 * 60, sampai: 14 * 60 + 59 },
-  { k: "sore", label: "Sore", dari: 15 * 60, sampai: 17 * 60 + 59 },
-  { k: "malam", label: "Malam", dari: 18 * 60, sampai: 24 * 60 },
-] as const;
-const jamTeks = (menit: number) => `${String(Math.floor(menit / 60)).padStart(2, "0")}:${String(menit % 60).padStart(2, "0")}`;
 
 /** Perkecil foto bukti transfer supaya di bawah 4 MB dan cepat terkirim lewat sinyal HP. */
 async function perkecilGambar(file: File): Promise<File> {
@@ -75,8 +67,6 @@ function PreOrderForm() {
 
   const [tanggal, setTanggal] = useState("");
   const [jam, setJam] = useState("");
-  const [waktu, setWaktu] = useState<string>("");
-  const tglLainRef = useRef<HTMLInputElement>(null);
   const [cara, setCara] = useState<"ambil" | "antar">("ambil");
   const [alamat, setAlamat] = useState("");
   const [keranjang, setKeranjang] = useState<Baris[]>([]);
@@ -154,15 +144,23 @@ function PreOrderForm() {
   const tglMin = addDays(hariIni, aturan.minHari);
   const tglMax = addDays(hariIni, aturan.maxHari);
   const liburTerpilih = tanggal ? libur.find((l) => l.tanggal_mulai <= tanggal && l.tanggal_selesai >= tanggal) : undefined;
-  const pilihanJam = useMemo(() => {
+  const jamBoleh = (j: string) => { const m = menitDari(j); return m !== null && m >= aturan.buka && m <= aturan.tutup; };
+  const pilihanJamSaja = useMemo(() => {
     const out: string[] = [];
-    for (let m = Math.ceil(aturan.buka / 30) * 30; m <= aturan.tutup; m += 30) out.push(jamTeks(m));
+    for (let h = Math.floor(aturan.buka / 60); h <= Math.floor(aturan.tutup / 60); h++) {
+      const hh = String(h).padStart(2, "0");
+      if (["00", "15", "30", "45"].some((m) => jamBoleh(`${hh}:${m}`))) out.push(hh);
+    }
     return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aturan.buka, aturan.tutup]);
-  const kelompokJam = WAKTU.map((w) => ({ ...w, jam: pilihanJam.filter((j) => { const m = menitDari(j) ?? 0; return m >= w.dari && m <= w.sampai; }) })).filter((w) => w.jam.length > 0);
-  const waktuAktif = kelompokJam.find((w) => w.k === waktu) ?? kelompokJam.find((w) => w.jam.includes(jam)) ?? kelompokJam[0];
-  const tanggalCepat = Array.from({ length: Math.min(14, aturan.maxHari - aturan.minHari + 1) }, (_, i) => addDays(tglMin, i));
-  const liburPada = (iso: string) => libur.some((l) => l.tanggal_mulai <= iso && l.tanggal_selesai >= iso);
+  // Jam yang dipilih di luar jam buka (mis. menit 15 di jam tutup) digeser ke menit pertama yang boleh
+  const gabungJam = (h: string, m: string) => {
+    if (!h) return "";
+    if (m && jamBoleh(`${h}:${m}`)) return `${h}:${m}`;
+    const ok = ["00", "15", "30", "45"].find((x) => jamBoleh(`${h}:${x}`));
+    return ok ? `${h}:${ok}` : "";
+  };
 
   const subtotal = keranjang.reduce((s, b) => s + b.satuan * b.jumlah, 0);
   const pajak = 0; // Pre-Order tanpa pajak, sama seperti PO di POS
@@ -172,7 +170,7 @@ function PreOrderForm() {
   const dp = dpMode === "50" ? dpMin : dpMode === "lunas" ? total : dpLainAngka;
   const jumlahPorsi = keranjang.reduce((s, b) => s + b.jumlah, 0);
 
-  const jadwalSiap = !!tanggal && !!jam && tanggal >= tglMin && tanggal <= tglMax && !liburTerpilih && (cara === "ambil" || alamat.trim().length >= 10);
+  const jadwalSiap = nama.trim().length >= 2 && /^[0-9]{10,15}$/.test(wa.replace(/[^0-9]/g, "")) && !!tanggal && !!jam && jamBoleh(jam) && tanggal >= tglMin && tanggal <= tglMax && !liburTerpilih && (cara === "ambil" || alamat.trim().length >= 10);
 
   function bukaPilih(p: Paket) {
     setPilih(p);
@@ -258,6 +256,8 @@ function PreOrderForm() {
   const opsiVarian = pilih ? varian.filter((v) => v.menu_id === pilih.Id) : [];
   const opsiAddon = pilih ? addon.filter((a) => a.menu_id === pilih.Id) : [];
   const satuanPilih = pilih ? pilih.harga + (varian.find((v) => v.Id === pilihVarian)?.harga_tambahan || 0) + addon.filter((a) => pilihAddon.includes(a.Id)).reduce((s, a) => s + a.harga_tambahan, 0) : 0;
+  const inputClass = "w-full px-4 py-3.5 rounded-xl border-2 border-[#E8DCC8] focus:border-[#C8973E] bg-[#FEFCF8] outline-none text-[#5C3D1A] placeholder-[#C8B89A] transition-all text-[15px]";
+  const labelClass = "block text-xs font-bold text-[#C8973E] mb-2 tracking-[0.15em] uppercase";
   const inputCls = "w-full rounded-xl border border-[#EADFCB] bg-white px-4 py-3 text-[#3D2810] text-base placeholder:text-[#B9A483] focus:outline-none focus:border-[#C8973E] focus:ring-1 focus:ring-[#C8973E]";
   const tombolUtama = "flex-1 h-14 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold disabled:opacity-40 transition";
   const punyaVarianHarga = (p: Paket) => varian.some((v) => v.menu_id === p.Id && v.harga_tambahan > 0);
@@ -289,83 +289,71 @@ function PreOrderForm() {
       {loading ? (
         <p className="text-center text-[#8B7355] py-16">Memuat menu…</p>
       ) : langkah === 1 ? (
-        /* ===== LANGKAH 1: JADWAL ===== */
-        <div className="max-w-2xl mx-auto px-4 mt-6 space-y-7">
-          <section>
-            <h2 className="text-[15px] font-bold text-[#5C3D1A] mb-3">Kapan pesanannya?</h2>
-            <div className="-mx-4 px-4 scroll-px-4 flex gap-2 overflow-x-auto pb-1 snap-x">
-              {tanggalCepat.map((t) => {
-                const b = tglBagian(t);
-                const tutup = liburPada(t);
-                const aktif = tanggal === t;
-                return (
-                  <button
-                    key={t}
-                    disabled={tutup}
-                    onClick={() => setTanggal(t)}
-                    className={`snap-start shrink-0 w-[68px] rounded-2xl py-3 text-center border transition ${aktif ? "bg-[#1a0f07] border-[#1a0f07] text-white shadow-md" : tutup ? "bg-[#F4EEE4] border-transparent text-[#C9B89C]" : "bg-white border-[#EADFCB] text-[#5C3D1A] hover:border-[#C8973E]"}`}
-                  >
-                    <span className={`block text-[11px] font-semibold ${aktif ? "text-[#E9C77E]" : "text-[#A08A6A]"}`}>{t === addDays(hariIni, 1) ? "Besok" : b.hari}</span>
-                    <span className="block text-xl font-bold leading-tight mt-0.5">{b.tgl}</span>
-                    <span className={`block text-[11px] ${aktif ? "text-white/70" : "text-[#A08A6A]"}`}>{tutup ? "Libur" : b.bulan}</span>
+        /* ===== LANGKAH 1: JADWAL & DATA PEMESAN (bentuk sama dengan form reservasi) ===== */
+        <div className="max-w-2xl mx-auto px-4 mt-6">
+          <div className="bg-white border border-[#C8973E]/12 rounded-3xl p-6 sm:p-8 shadow-lg shadow-[#C8973E]/5 space-y-5">
+            <div>
+              <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Kapan pesanan Anda {cara === "antar" ? "diantar" : "diambil"}?</h2>
+              <p className="text-[#8B7355] text-sm mt-1">Pre Order paling cepat untuk {aturan.minHari <= 1 ? "besok" : `${aturan.minHari} hari lagi`}, paling jauh {aturan.maxHari} hari ke depan.</p>
+            </div>
+            <div className="bg-[#FDF6EC] border border-[#C8973E]/20 rounded-2xl p-4 flex items-center justify-between">
+              <div><p className="text-xs text-[#8B7355]">Outlet</p><p className="font-bold text-[#5C3D1A]">Yassalam {OUTLET_LABEL[outlet]}</p></div>
+              <span className="text-[#C8973E]">◈</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="tgl" className={labelClass}>Tanggal</label>
+                <input id="tgl" type="date" min={tglMin} max={tglMax} value={tanggal} onChange={(e) => setTanggal(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Jam</label>
+                <div className="flex gap-2">
+                  <select aria-label="Jam" value={jam.split(":")[0] || ""} onChange={(e) => setJam(gabungJam(e.target.value, jam.split(":")[1] || ""))} className={inputClass}>
+                    <option value="">Jam</option>
+                    {pilihanJamSaja.map((h) => (
+                      <option key={h} value={h}>{h}</option>
+                    ))}
+                  </select>
+                  <select aria-label="Menit" value={jam.split(":")[1] || ""} onChange={(e) => setJam(gabungJam(jam.split(":")[0] || pilihanJamSaja[0] || "", e.target.value))} className={inputClass}>
+                    <option value="">Mnt</option>
+                    {["00", "15", "30", "45"].map((m) => (
+                      <option key={m} value={m} disabled={!!jam.split(":")[0] && !jamBoleh(`${jam.split(":")[0]}:${m}`)}>{m}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+            {liburTerpilih && <p className="text-sm text-[#A33A2F] font-semibold -mt-2">Outlet libur di tanggal ini{liburTerpilih.alasan ? `: ${liburTerpilih.alasan}` : ""}. Pilih tanggal lain.</p>}
+            <div>
+              <label className={labelClass}>Cara Terima Pesanan</label>
+              <div className="grid grid-cols-2 gap-3">
+                {(["ambil", "antar"] as const).map((c) => (
+                  <button key={c} onClick={() => setCara(c)} className={`py-3.5 rounded-xl font-bold border-2 transition-all text-[15px] ${cara === c ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-[#FEFCF8] border-[#E8DCC8] text-[#5C3D1A]"}`}>
+                    {c === "ambil" ? "Ambil di outlet" : "Diantar"}
                   </button>
-                );
-              })}
-              <button
-                onClick={() => (tglLainRef.current?.showPicker ? tglLainRef.current.showPicker() : tglLainRef.current?.click())}
-                className={`relative shrink-0 w-[68px] rounded-2xl py-3 text-center border border-dashed ${tanggal && !tanggalCepat.includes(tanggal) ? "bg-[#1a0f07] border-[#1a0f07] text-white" : "bg-white border-[#D9C7A6] text-[#8B7355]"}`}
-              >
-                {tanggal && !tanggalCepat.includes(tanggal) ? (
-                  <>
-                    <span className="block text-[11px] font-semibold text-[#E9C77E]">{tglBagian(tanggal).hari}</span>
-                    <span className="block text-xl font-bold leading-tight mt-0.5">{tglBagian(tanggal).tgl}</span>
-                    <span className="block text-[11px] text-white/70">{tglBagian(tanggal).bulan}</span>
-                  </>
-                ) : (
-                  <span className="block text-[11px] font-semibold leading-snug pt-2">Tanggal<br />lain</span>
-                )}
-                <input ref={tglLainRef} type="date" min={tglMin} max={tglMax} value={tanggal} onChange={(e) => setTanggal(e.target.value)} className="absolute inset-0 opacity-0 pointer-events-none" tabIndex={-1} aria-label="Pilih tanggal lain" />
-              </button>
-            </div>
-            {liburTerpilih && <p className="text-sm text-[#A33A2F] font-semibold mt-2">Outlet libur di tanggal ini{liburTerpilih.alasan ? `: ${liburTerpilih.alasan}` : ""}. Pilih tanggal lain.</p>}
-          </section>
-
-          <section>
-            <h2 className="text-[15px] font-bold text-[#5C3D1A] mb-3">Jam berapa?</h2>
-            <div className="bg-[#F1E7D6] rounded-2xl p-1 grid gap-1" style={{ gridTemplateColumns: `repeat(${kelompokJam.length}, minmax(0, 1fr))` }}>
-              {kelompokJam.map((w) => (
-                <button key={w.k} onClick={() => setWaktu(w.k)} className={`py-2 rounded-xl text-sm font-semibold transition ${waktuAktif?.k === w.k ? "bg-white text-[#5C3D1A] shadow-sm" : "text-[#8B7355]"}`}>
-                  {w.label}
-                </button>
-              ))}
-            </div>
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 mt-3">
-              {waktuAktif?.jam.map((j) => (
-                <button key={j} onClick={() => setJam(j)} className={`h-11 rounded-xl text-sm font-bold border transition ${jam === j ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-white border-[#EADFCB] text-[#5C3D1A] hover:border-[#C8973E]"}`}>
-                  {j.replace(":", ".")}
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section>
-            <h2 className="text-[15px] font-bold text-[#5C3D1A] mb-3">Diambil atau diantar?</h2>
-            <div className="grid grid-cols-2 gap-3">
-              {([
-                { k: "ambil", judul: "Ambil sendiri", ket: `Di outlet ${OUTLET_LABEL[outlet]}`, ikon: "M4 10h16l-1.5 9h-13zM8 10V7a4 4 0 0 1 8 0v3" },
-                { k: "antar", judul: "Diantar", ket: "Ongkir via WhatsApp", ikon: "M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" },
-              ] as const).map((c) => (
-                <button key={c.k} onClick={() => setCara(c.k)} className={`text-left rounded-2xl p-4 border transition ${cara === c.k ? "bg-[#FBF3E4] border-[#C8973E] ring-1 ring-[#C8973E]" : "bg-white border-[#EADFCB]"}`}>
-                  <svg viewBox="0 0 24 24" className={`w-6 h-6 ${cara === c.k ? "text-[#A67B2E]" : "text-[#B9A483]"}`} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={c.ikon} /></svg>
-                  <span className="block font-bold text-[#5C3D1A] mt-2">{c.judul}</span>
-                  <span className="block text-xs text-[#8B7355] mt-0.5">{c.ket}</span>
-                </button>
-              ))}
+                ))}
+              </div>
             </div>
             {cara === "antar" && (
-              <textarea id="alamat" rows={3} value={alamat} onChange={(e) => setAlamat(e.target.value)} placeholder="Alamat lengkap: jalan, nomor rumah, patokan" aria-label="Alamat pengantaran" className={`${inputCls} mt-3`} />
+              <div>
+                <label htmlFor="alamat" className={labelClass}>Alamat Pengantaran</label>
+                <textarea id="alamat" rows={2} value={alamat} onChange={(e) => setAlamat(e.target.value)} placeholder="Nama jalan, nomor rumah, patokan" className={inputClass + " resize-none"} />
+                <p className="text-xs text-[#8B7355] mt-1.5">Ongkos kirim dikonfirmasi admin lewat WhatsApp.</p>
+              </div>
             )}
-          </section>
+            <div>
+              <label htmlFor="nama" className={labelClass}>Nama Pemesan</label>
+              <input id="nama" type="text" value={nama} onChange={(e) => setNama(e.target.value)} placeholder="Masukkan nama Anda" className={inputClass} autoComplete="name" />
+            </div>
+            <div>
+              <label htmlFor="wa" className={labelClass}>No. WhatsApp</label>
+              <input id="wa" type="tel" inputMode="numeric" value={wa} onChange={(e) => setWa(e.target.value)} placeholder="081234567890" className={inputClass} autoComplete="tel" />
+            </div>
+            <div>
+              <label htmlFor="cat" className={labelClass}>Catatan <span className="text-[#B8A88A] normal-case tracking-normal font-normal">(opsional)</span></label>
+              <textarea id="cat" rows={2} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Contoh: untuk acara aqiqah, minta dikemas terpisah, dll." className={inputClass + " resize-none"} />
+            </div>
+          </div>
         </div>
       ) : langkah === 2 ? (
         /* ===== LANGKAH 2: MENU ===== */
@@ -410,7 +398,7 @@ function PreOrderForm() {
         <div className="max-w-2xl mx-auto px-4 mt-6 space-y-7">
           <section>
             <div className="flex items-end justify-between mb-3">
-              <h2 className="text-[15px] font-bold text-[#5C3D1A]">Pesanan Anda</h2>
+              <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Pesanan Anda</h2>
               <button onClick={() => setLangkah(2)} className="text-sm font-semibold text-[#A67B2E]">+ Tambah menu</button>
             </div>
             <div className="bg-white border border-[#EADFCB] rounded-2xl">
@@ -419,6 +407,7 @@ function PreOrderForm() {
                 <span className="font-semibold">{tanggal ? `${tglBagian(tanggal).hari}, ${tglBagian(tanggal).tgl} ${tglBagian(tanggal).bulan}` : ""} · {jam.replace(":", ".")}</span>
                 <span className="text-[#8B7355]">· {cara === "antar" ? "Diantar" : "Ambil sendiri"}</span>
               </div>
+              <div className="px-4 py-2.5 text-sm border-b border-[#F1E7D6] flex justify-between gap-3"><span className="text-[#8B7355]">Atas nama</span><span className="font-semibold text-[#5C3D1A] text-right">{nama} · {wa}</span></div>
               <div className="divide-y divide-[#F1E7D6]">
                 {keranjang.map((b) => (
                   <div key={b.key} className="px-4 py-3 flex gap-3 items-center">
@@ -444,58 +433,72 @@ function PreOrderForm() {
             </div>
           </section>
 
-          <section>
-            <h2 className="text-[15px] font-bold text-[#5C3D1A] mb-3">Atas nama siapa?</h2>
-            <div className="space-y-3">
-              <input id="nama" value={nama} onChange={(e) => setNama(e.target.value)} placeholder="Nama lengkap" aria-label="Nama" className={inputCls} autoComplete="name" />
-              <input id="wa" inputMode="numeric" value={wa} onChange={(e) => setWa(e.target.value)} placeholder="No. WhatsApp, mis. 0812xxxxxxx" aria-label="No. WhatsApp" className={inputCls} autoComplete="tel" />
-              <textarea id="cat" rows={2} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Catatan untuk outlet (opsional)" aria-label="Catatan untuk outlet" className={inputCls} />
+          <div className="bg-white border border-[#C8973E]/12 rounded-3xl p-6 sm:p-8 shadow-lg shadow-[#C8973E]/5 space-y-5">
+            <div>
+              <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Pembayaran Uang Muka</h2>
+              <p className="text-[#8B7355] text-sm mt-1">Minimal 50% dari total. Sisanya dibayar saat pesanan {cara === "antar" ? "diantar" : "diambil"}.</p>
             </div>
-          </section>
-
-          <section>
-            <h2 className="text-[15px] font-bold text-[#5C3D1A] mb-1">Bayar uang muka</h2>
-            <p className="text-sm text-[#8B7355] mb-3">Minimal 50%. Sisanya dibayar saat pesanan {cara === "antar" ? "diantar" : "diambil"}.</p>
-            <div className="bg-[#F1E7D6] rounded-2xl p-1 grid grid-cols-3 gap-1">
-              {([["50", "DP 50%"], ["lunas", "Lunas"], ["lain", "Nominal lain"]] as const).map(([k, t]) => (
-                <button key={k} onClick={() => setDpMode(k)} className={`py-2 rounded-xl text-sm font-semibold transition ${dpMode === k ? "bg-white text-[#5C3D1A] shadow-sm" : "text-[#8B7355]"}`}>{t}</button>
-              ))}
-            </div>
-            {dpMode === "lain" && (
-              <input id="dpl" inputMode="numeric" value={dpLain} onChange={(e) => setDpLain(e.target.value)} placeholder={`Nominal DP, minimal ${rp(dpMin)}`} aria-label="Nominal DP" className={`${inputCls} mt-3`} />
-            )}
-
-            <div className="mt-4 rounded-2xl bg-[#1a0f07] text-white p-5">
-              <p className="text-xs text-white/60">Transfer sekarang</p>
-              <p className="text-3xl font-bold text-[#E9C77E] mt-0.5">{rp(dp)}</p>
-              <p className="text-xs text-white/60 mt-1">Sisa saat {cara === "antar" ? "diantar" : "diambil"}: {rp(Math.max(0, total - dp))}</p>
-              <div className="h-px bg-white/10 my-4" />
-              <p className="text-xs text-white/60">{aturan.bank}</p>
-              <div className="flex items-center justify-between gap-3 mt-0.5">
-                <p className="text-xl font-bold tracking-wider">{aturan.nomor}</p>
-                <button onClick={salinNomor} className={`shrink-0 px-4 h-9 rounded-full text-sm font-bold transition ${tersalin ? "bg-[#2D6A45] text-white" : "bg-[#C8973E] text-white"}`}>{tersalin ? "Tersalin ✓" : "Salin"}</button>
+            <div>
+              <label className={labelClass}>Jumlah DP</label>
+              <div className="grid grid-cols-3 gap-2">
+                {([["50", "DP 50%"], ["lunas", "Lunas"], ["lain", "Nominal lain"]] as const).map(([k, t]) => (
+                  <button key={k} onClick={() => setDpMode(k)} className={`py-3 rounded-xl text-sm font-bold border-2 transition-all ${dpMode === k ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-[#FEFCF8] border-[#E8DCC8] text-[#5C3D1A]"}`}>{t}</button>
+                ))}
               </div>
-              <p className="text-sm text-white/80 mt-0.5">a.n. {aturan.namaRek}</p>
+              {dpMode === "lain" && (
+                <input id="dpl" inputMode="numeric" value={dpLain} onChange={(e) => setDpLain(e.target.value)} placeholder={`Minimal ${rp(dpMin)}`} aria-label="Nominal DP" className={`${inputClass} mt-3`} />
+              )}
             </div>
-          </section>
 
-          <section>
-            <h2 className="text-[15px] font-bold text-[#5C3D1A] mb-3">Sudah transfer?</h2>
-            <div className="space-y-3">
-              <input id="pengirim" value={pengirim} onChange={(e) => setPengirim(e.target.value)} placeholder="Nama pemilik rekening pengirim" aria-label="Nama pengirim" className={inputCls} />
-              <label htmlFor="bukti" className={`flex items-center gap-4 rounded-2xl border border-dashed p-4 cursor-pointer transition ${bukti ? "border-[#C8973E] bg-[#FBF3E4]" : "border-[#D9C7A6] bg-white hover:border-[#C8973E]"}`}>
-                <div className="w-14 h-14 rounded-xl bg-[#F6EBD8] overflow-hidden shrink-0 flex items-center justify-center">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {bukti && buktiUrl ? <img src={buktiUrl} alt="" className="w-full h-full object-cover" /> : <svg viewBox="0 0 24 24" className="w-6 h-6 text-[#A67B2E]" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>}
+            <div className="bg-[#FDF6EC] border-2 border-[#C8973E]/20 rounded-2xl p-5">
+              <p className="text-xs font-bold text-[#C8973E] mb-3 tracking-[0.15em] uppercase">Transfer ke rekening berikut</p>
+              <div className="bg-white rounded-xl p-4 border border-[#E8DCC8] space-y-3">
+                <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                  <span className="text-[#8B7355]">Bank</span><span className="font-bold text-[#5C3D1A]">{aturan.bank}</span>
+                  <span className="text-[#8B7355]">Atas nama</span><span className="font-bold text-[#5C3D1A]">{aturan.namaRek}</span>
                 </div>
-                <div className="min-w-0">
-                  <p className="font-semibold text-[#3D2810] text-sm">{bukti ? "Bukti transfer terpilih" : "Unggah bukti transfer"}</p>
-                  <p className="text-xs text-[#8B7355] mt-0.5 truncate">{bukti ? `${bukti.name} · ketuk untuk ganti` : "Foto atau tangkapan layar m-banking"}</p>
+                <div className="bg-[#FDF6EC] rounded-lg px-4 py-3 flex items-center justify-between">
+                  <span className="font-mono font-bold text-lg text-[#5C3D1A] tracking-wider">{aturan.nomor}</span>
+                  <button onClick={salinNomor} className="text-xs font-bold text-[#C8973E] bg-white border border-[#C8973E]/30 rounded-lg px-3 py-1.5 hover:bg-[#C8973E] hover:text-white transition-all">{tersalin ? "Tersalin ✓" : "Salin"}</button>
                 </div>
-                <input id="bukti" type="file" accept="image/*" onChange={(e) => setBukti(e.target.files?.[0] ?? null)} className="sr-only" />
-              </label>
+                <div className="bg-[#FDF6EC] rounded-lg px-4 py-3 flex items-end justify-between">
+                  <div>
+                    <p className="text-xs text-[#8B7355]">Jumlah transfer</p>
+                    <p className="font-bold text-lg text-[#C8973E]">{rp(dp)}</p>
+                  </div>
+                  <p className="text-xs text-[#8B7355] text-right">Sisa saat {cara === "antar" ? "diantar" : "diambil"}<br /><span className="font-semibold text-[#5C3D1A]">{rp(Math.max(0, total - dp))}</span></p>
+                </div>
+              </div>
+
+              <div className="mt-4">
+                <label htmlFor="pengirim" className={labelClass}>Nama Rekening Pengirim <span className="text-red-500">*</span></label>
+                <input id="pengirim" value={pengirim} onChange={(e) => setPengirim(e.target.value)} placeholder="Nama di rekening pengirim" className={inputClass} />
+                <p className="text-xs text-[#8B7355] mt-1.5">Ditulis sesuai nama di rekening/m-banking pengirim, supaya admin mudah mencocokkan transfer.</p>
+              </div>
+
+              <div className="mt-4">
+                <p className="text-xs font-bold text-[#C8973E] mb-2 tracking-[0.15em] uppercase">Upload Bukti Transfer <span className="text-red-500">*</span></p>
+                <label htmlFor="bukti" className="block cursor-pointer bg-white border-2 border-dashed border-[#C8973E]/40 rounded-xl p-4 text-center hover:bg-[#FEFCF8] transition-all">
+                  {bukti && buktiUrl ? (
+                    <div className="flex items-center gap-3 text-left">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={buktiUrl} alt="" className="w-14 h-14 rounded-lg object-cover shrink-0" />
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#5C3D1A] text-sm">Bukti transfer terpilih</p>
+                        <p className="text-xs text-[#8B7355] truncate">{bukti.name} · ketuk untuk ganti</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="font-semibold text-[#5C3D1A] text-sm">Ketuk untuk memilih foto</p>
+                      <p className="text-xs text-[#8B7355] mt-0.5">Foto atau tangkapan layar m-banking</p>
+                    </>
+                  )}
+                  <input id="bukti" type="file" accept="image/*" onChange={(e) => setBukti(e.target.files?.[0] ?? null)} className="sr-only" />
+                </label>
+              </div>
             </div>
-          </section>
+          </div>
           {galat && <p role="alert" className="text-sm font-semibold text-[#A33A2F] bg-[#FAEAE7] rounded-xl p-3">{galat}</p>}
         </div>
       )}
