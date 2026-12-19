@@ -84,7 +84,7 @@ export default function StatusPreOrderPage() {
           {p.catatan && <p className="text-xs text-[#8B7355] mt-3">Catatan: {p.catatan}</p>}
           <div className="border-t border-[#E8DCC8] mt-4 pt-3 space-y-1 text-sm">
             <div className="flex justify-between text-[#8B7355]"><span>Subtotal</span><span>{rp(p.subtotal)}</span></div>
-            <div className="flex justify-between text-[#8B7355]"><span>Pajak 10%</span><span>{rp(p.pajak)}</span></div>
+            {p.pajak > 0 && <div className="flex justify-between text-[#8B7355]"><span>Pajak</span><span>{rp(p.pajak)}</span></div>}
             <div className="flex justify-between text-[#5C3D1A] font-bold"><span>Total</span><span>{rp(p.total)}</span></div>
             <div className="flex justify-between text-[#1F6B40] font-bold"><span>DP ditransfer</span><span>{rp(p.dp_amount)}</span></div>
             <div className="flex justify-between text-[#5C3D1A] font-bold"><span>Sisa dibayar saat {p.cara === "antar" ? "diantar" : "diambil"}</span><span>{rp(sisa)}</span></div>

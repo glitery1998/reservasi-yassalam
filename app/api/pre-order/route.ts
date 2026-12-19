@@ -17,7 +17,7 @@ const optionIdOf = (posId: string | null) => (posId ? posId.split(":").pop() ?? 
 const teks = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 
 /**
- * Simpan Pre Order dari website. Harga, pajak, dan batas DP dihitung ulang di SERVER dari tabel menu,
+ * Simpan Pre Order dari website. Harga dan batas DP dihitung ulang di SERVER dari tabel menu. Pre-Order tanpa pajak (sama seperti di POS),
  * bukan dari angka yang dikirim browser.
  */
 export async function POST(req: NextRequest) {
@@ -131,7 +131,7 @@ export async function POST(req: NextRequest) {
 
   const subtotal = baris.reduce((s, b) => s + b.subtotal, 0);
   if (subtotal <= 0) return fail("Total pesanan tidak valid");
-  const pajak = Math.round(subtotal * 0.1);
+  const pajak = 0; // Pre-Order tanpa pajak, sama seperti PO di POS
   const total = subtotal + pajak;
   if (!Number.isInteger(dpAmount) || dpAmount * 2 < total) return fail(`DP minimal 50% dari total (${formatRupiah(Math.ceil(total / 2))})`);
   if (dpAmount > total) return fail("Nominal DP melebihi total pesanan");

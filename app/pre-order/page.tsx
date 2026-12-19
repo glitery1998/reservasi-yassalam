@@ -138,7 +138,7 @@ function PreOrderForm() {
   }, [aturan.buka, aturan.tutup]);
 
   const subtotal = keranjang.reduce((s, b) => s + b.satuan * b.jumlah, 0);
-  const pajak = Math.round(subtotal * 0.1);
+  const pajak = 0; // Pre-Order tanpa pajak, sama seperti PO di POS
   const total = subtotal + pajak;
   const dpMin = Math.ceil(total / 2);
   const dpLainAngka = Number(dpLain.replace(/[^0-9]/g, "")) || 0;
@@ -348,7 +348,6 @@ function PreOrderForm() {
             </div>
             <div className="border-t border-[#E8DCC8] mt-4 pt-3 space-y-1 text-sm">
               <div className="flex justify-between text-[#8B7355]"><span>Subtotal</span><span>{rp(subtotal)}</span></div>
-              <div className="flex justify-between text-[#8B7355]"><span>Pajak 10%</span><span>{rp(pajak)}</span></div>
               <div className="flex justify-between text-[#5C3D1A] font-bold text-base"><span>Total</span><span>{rp(total)}</span></div>
             </div>
           </div>
