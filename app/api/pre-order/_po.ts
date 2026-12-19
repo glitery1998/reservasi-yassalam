@@ -1,4 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
+import { timingSafeEqual } from "crypto";
+
+/** Kunci tablet POS (header x-pos-key), sama dengan POS_API_KEY di Vercel. */
+export function posKeyValid(provided: string | null) {
+  const expected = process.env.POS_API_KEY;
+  if (!expected || !provided) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 export const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
