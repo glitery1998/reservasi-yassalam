@@ -93,6 +93,14 @@ function PreOrderForm() {
   const [dpLain, setDpLain] = useState("");
   const [pengirim, setPengirim] = useState("");
   const [bukti, setBukti] = useState<File | null>(null);
+  const [buktiUrl, setBuktiUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!bukti) return;
+    const u = URL.createObjectURL(bukti);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setBuktiUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [bukti]);
   const [mengirim, setMengirim] = useState(false);
   const [galat, setGalat] = useState("");
   const [tersalin, setTersalin] = useState(false);
@@ -250,8 +258,9 @@ function PreOrderForm() {
   const opsiVarian = pilih ? varian.filter((v) => v.menu_id === pilih.Id) : [];
   const opsiAddon = pilih ? addon.filter((a) => a.menu_id === pilih.Id) : [];
   const satuanPilih = pilih ? pilih.harga + (varian.find((v) => v.Id === pilihVarian)?.harga_tambahan || 0) + addon.filter((a) => pilihAddon.includes(a.Id)).reduce((s, a) => s + a.harga_tambahan, 0) : 0;
-  const inputCls = "w-full rounded-xl border-2 border-[#E8DCC8] bg-white px-4 py-3 text-[#5C3D1A] text-base focus:outline-none focus:border-[#C8973E]";
-  const labelCls = "block text-sm font-bold text-[#5C3D1A] mb-1.5";
+  const inputCls = "w-full rounded-xl border border-[#EADFCB] bg-white px-4 py-3 text-[#3D2810] text-base placeholder:text-[#B9A483] focus:outline-none focus:border-[#C8973E] focus:ring-1 focus:ring-[#C8973E]";
+  const tombolUtama = "flex-1 h-14 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold disabled:opacity-40 transition";
+  const punyaVarianHarga = (p: Paket) => varian.some((v) => v.menu_id === p.Id && v.harga_tambahan > 0);
 
   return (
     <div className="min-h-screen bg-[#FDF6EC] pb-32">
@@ -361,126 +370,161 @@ function PreOrderForm() {
       ) : langkah === 2 ? (
         /* ===== LANGKAH 2: MENU ===== */
         <>
-          <div className="sticky top-0 z-10 bg-[#FDF6EC] border-b border-[#E8DCC8]">
-            <div className="max-w-2xl mx-auto px-4 py-3 flex gap-2 overflow-x-auto">
+          <div className="sticky top-0 z-10 bg-[#FDF6EC]/95 backdrop-blur border-b border-[#EADFCB]">
+            <div className="max-w-2xl mx-auto px-4 py-3 flex gap-1.5 overflow-x-auto">
               {kategori.map((k) => (
-                <button key={k.Id} onClick={() => setAktifKat(k.Id)} className={`shrink-0 px-5 py-2.5 rounded-xl text-sm font-bold border-2 ${aktifKat === k.Id ? "bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white border-transparent" : "bg-white border-[#E8DCC8] text-[#8B7355]"}`}>{k.nama}</button>
+                <button key={k.Id} onClick={() => setAktifKat(k.Id)} className={`shrink-0 px-4 h-9 rounded-full text-sm font-semibold transition ${aktifKat === k.Id ? "bg-[#1a0f07] text-white" : "text-[#8B7355] hover:bg-[#F1E7D6]"}`}>
+                  {k.nama}
+                </button>
               ))}
             </div>
           </div>
-          <div className="max-w-2xl mx-auto px-4 mt-4 space-y-3">
-            {paket.filter((p) => p.kategori_id === aktifKat).map((p) => {
-              const diKeranjang = keranjang.filter((b) => b.menuId === p.Id).reduce((s, b) => s + b.jumlah, 0);
-              return (
-                <div key={p.Id} className="bg-white border border-[#E8DCC8] rounded-2xl p-3 flex gap-3">
-                  <div className="w-20 h-20 rounded-xl bg-[#F6EBD8] overflow-hidden shrink-0">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {p.foto_url && <img src={p.foto_url} alt="" loading="lazy" className="w-full h-full object-cover" />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-bold text-[#5C3D1A] font-serif">{p.nama_paket}</p>
-                    {p.deskripsi && <p className="text-xs text-[#8B7355] mt-0.5 line-clamp-2">{p.deskripsi}</p>}
-                    <div className="flex items-center justify-between mt-2">
-                      <p className="text-[#A67B2E] font-bold text-sm">{rp(p.harga)}</p>
-                      <button onClick={() => bukaPilih(p)} className="h-9 px-4 rounded-full bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white text-sm font-bold">{diKeranjang > 0 ? `${diKeranjang} dipilih · +` : "Tambah"}</button>
+          <div className="max-w-2xl mx-auto px-4 mt-4">
+            <div className="bg-white border border-[#EADFCB] rounded-2xl divide-y divide-[#F1E7D6] overflow-hidden">
+              {paket.filter((p) => p.kategori_id === aktifKat).map((p) => {
+                const diKeranjang = keranjang.filter((b) => b.menuId === p.Id).reduce((s, b) => s + b.jumlah, 0);
+                return (
+                  <button key={p.Id} onClick={() => bukaPilih(p)} className="w-full text-left p-3 flex gap-3 items-center hover:bg-[#FDF9F2] transition">
+                    <div className="relative w-[72px] h-[72px] rounded-xl bg-[#F6EBD8] overflow-hidden shrink-0 flex items-center justify-center">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {p.foto_url ? <img src={p.foto_url} alt="" loading="lazy" className="w-full h-full object-cover" /> : <svg viewBox="0 0 24 24" className="w-7 h-7 text-[#D9C29A]" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 13h16a8 8 0 0 1-16 0zM12 5v2M9 6l.5 1.5M15 6l-.5 1.5" /></svg>}
                     </div>
-                  </div>
-                </div>
-              );
-            })}
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-[#3D2810] leading-snug">{p.nama_paket}</p>
+                      {p.deskripsi && <p className="text-xs text-[#8B7355] mt-0.5 line-clamp-1">{p.deskripsi}</p>}
+                      <p className="text-sm font-bold text-[#A67B2E] mt-1">{punyaVarianHarga(p) ? "mulai " : ""}{rp(p.harga)}</p>
+                    </div>
+                    {diKeranjang > 0 ? (
+                      <span className="shrink-0 min-w-9 h-9 px-2 rounded-full bg-[#1a0f07] text-white text-sm font-bold flex items-center justify-center">{diKeranjang}</span>
+                    ) : (
+                      <span aria-hidden className="shrink-0 w-9 h-9 rounded-full border border-[#C8973E] text-[#A67B2E] text-xl leading-none flex items-center justify-center">+</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </>
       ) : (
         /* ===== LANGKAH 3: DATA & PEMBAYARAN ===== */
-        <div className="max-w-2xl mx-auto px-4 mt-6 space-y-5">
-          <div className="bg-white border border-[#E8DCC8] rounded-2xl p-5">
-            <p className="font-bold text-[#5C3D1A] font-serif text-lg">Pesanan Anda</p>
-            <p className="text-sm text-[#8B7355] mt-1">{cara === "antar" ? "Diantar" : "Diambil"} · {tanggal.split("-").reverse().join("/")} · {jam}</p>
-            <div className="mt-4 space-y-3">
-              {keranjang.map((b) => (
-                <div key={b.key} className="flex gap-3 items-start">
-                  <div className="flex-1 min-w-0">
-                    <p className="font-bold text-[#5C3D1A] text-sm">{b.nama}</p>
-                    {(b.varianNama || b.addonNama.length > 0 || b.catatan) && (
-                      <p className="text-xs text-[#8B7355]">{[b.varianNama, ...b.addonNama, b.catatan && `"${b.catatan}"`].filter(Boolean).join(" · ")}</p>
-                    )}
-                    <p className="text-xs text-[#A67B2E] font-bold mt-0.5">{rp(b.satuan * b.jumlah)}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => ubahJumlah(b.key, -1)} aria-label={`Kurangi ${b.nama}`} className="w-9 h-9 rounded-full border-2 border-[#E8DCC8] text-[#5C3D1A] font-bold">−</button>
-                    <span className="w-6 text-center font-bold text-[#5C3D1A]">{b.jumlah}</span>
-                    <button onClick={() => ubahJumlah(b.key, 1)} aria-label={`Tambah ${b.nama}`} className="w-9 h-9 rounded-full border-2 border-[#E8DCC8] text-[#5C3D1A] font-bold">+</button>
-                  </div>
-                </div>
-              ))}
+        <div className="max-w-2xl mx-auto px-4 mt-6 space-y-7">
+          <section>
+            <div className="flex items-end justify-between mb-3">
+              <h2 className="text-[15px] font-bold text-[#5C3D1A]">Pesanan Anda</h2>
+              <button onClick={() => setLangkah(2)} className="text-sm font-semibold text-[#A67B2E]">+ Tambah menu</button>
             </div>
-            <div className="border-t border-[#E8DCC8] mt-4 pt-3 space-y-1 text-sm">
-              <div className="flex justify-between text-[#8B7355]"><span>Subtotal</span><span>{rp(subtotal)}</span></div>
-              <div className="flex justify-between text-[#5C3D1A] font-bold text-base"><span>Total</span><span>{rp(total)}</span></div>
+            <div className="bg-white border border-[#EADFCB] rounded-2xl">
+              <div className="px-4 py-3 flex items-center gap-2 text-sm text-[#5C3D1A] border-b border-[#F1E7D6]">
+                <svg viewBox="0 0 24 24" className="w-4 h-4 text-[#A67B2E]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+                <span className="font-semibold">{tanggal ? `${tglBagian(tanggal).hari}, ${tglBagian(tanggal).tgl} ${tglBagian(tanggal).bulan}` : ""} · {jam.replace(":", ".")}</span>
+                <span className="text-[#8B7355]">· {cara === "antar" ? "Diantar" : "Ambil sendiri"}</span>
+              </div>
+              <div className="divide-y divide-[#F1E7D6]">
+                {keranjang.map((b) => (
+                  <div key={b.key} className="px-4 py-3 flex gap-3 items-center">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-[#3D2810] text-sm">{b.nama}</p>
+                      {(b.varianNama || b.addonNama.length > 0 || b.catatan) && (
+                        <p className="text-xs text-[#8B7355] mt-0.5">{[b.varianNama, ...b.addonNama, b.catatan && `"${b.catatan}"`].filter(Boolean).join(" · ")}</p>
+                      )}
+                      <p className="text-sm text-[#A67B2E] font-bold mt-0.5">{rp(b.satuan * b.jumlah)}</p>
+                    </div>
+                    <div className="flex items-center rounded-full border border-[#EADFCB]">
+                      <button onClick={() => ubahJumlah(b.key, -1)} aria-label={`Kurangi ${b.nama}`} className="w-9 h-9 text-[#5C3D1A] text-lg">−</button>
+                      <span className="w-6 text-center font-bold text-sm text-[#3D2810]">{b.jumlah}</span>
+                      <button onClick={() => ubahJumlah(b.key, 1)} aria-label={`Tambah ${b.nama}`} className="w-9 h-9 text-[#5C3D1A] text-lg">+</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="px-4 py-3 flex justify-between items-center border-t border-[#F1E7D6] bg-[#FDF9F2] rounded-b-2xl">
+                <span className="text-sm text-[#8B7355]">Total · {jumlahPorsi} item</span>
+                <span className="font-bold text-lg text-[#3D2810]">{rp(total)}</span>
+              </div>
             </div>
-          </div>
+          </section>
 
-          <div className="bg-white border border-[#E8DCC8] rounded-2xl p-5 space-y-4">
-            <p className="font-bold text-[#5C3D1A] font-serif text-lg">Data pemesan</p>
-            <div><label htmlFor="nama" className={labelCls}>Nama</label><input id="nama" value={nama} onChange={(e) => setNama(e.target.value)} className={inputCls} autoComplete="name" /></div>
-            <div><label htmlFor="wa" className={labelCls}>No. WhatsApp</label><input id="wa" inputMode="numeric" value={wa} onChange={(e) => setWa(e.target.value)} placeholder="08xxxxxxxxxx" className={inputCls} autoComplete="tel" /></div>
-            <div><label htmlFor="cat" className={labelCls}>Catatan untuk outlet (opsional)</label><textarea id="cat" rows={2} value={catatan} onChange={(e) => setCatatan(e.target.value)} className={inputCls} /></div>
-          </div>
+          <section>
+            <h2 className="text-[15px] font-bold text-[#5C3D1A] mb-3">Atas nama siapa?</h2>
+            <div className="space-y-3">
+              <input id="nama" value={nama} onChange={(e) => setNama(e.target.value)} placeholder="Nama lengkap" aria-label="Nama" className={inputCls} autoComplete="name" />
+              <input id="wa" inputMode="numeric" value={wa} onChange={(e) => setWa(e.target.value)} placeholder="No. WhatsApp, mis. 0812xxxxxxx" aria-label="No. WhatsApp" className={inputCls} autoComplete="tel" />
+              <textarea id="cat" rows={2} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Catatan untuk outlet (opsional)" aria-label="Catatan untuk outlet" className={inputCls} />
+            </div>
+          </section>
 
-          <div className="bg-white border border-[#E8DCC8] rounded-2xl p-5 space-y-4">
-            <p className="font-bold text-[#5C3D1A] font-serif text-lg">Pembayaran DP</p>
-            <p className="text-sm text-[#8B7355]">Uang muka minimal 50% dari total. Sisanya dibayar saat pesanan {cara === "antar" ? "diantar" : "diambil"}.</p>
-            <div className="grid grid-cols-3 gap-2">
-              {([["50", `50%`], ["lunas", "Lunas"], ["lain", "Nominal lain"]] as const).map(([k, t]) => (
-                <button key={k} onClick={() => setDpMode(k)} className={`py-3 rounded-xl text-sm font-bold border-2 ${dpMode === k ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-white border-[#E8DCC8] text-[#5C3D1A]"}`}>{t}</button>
+          <section>
+            <h2 className="text-[15px] font-bold text-[#5C3D1A] mb-1">Bayar uang muka</h2>
+            <p className="text-sm text-[#8B7355] mb-3">Minimal 50%. Sisanya dibayar saat pesanan {cara === "antar" ? "diantar" : "diambil"}.</p>
+            <div className="bg-[#F1E7D6] rounded-2xl p-1 grid grid-cols-3 gap-1">
+              {([["50", "DP 50%"], ["lunas", "Lunas"], ["lain", "Nominal lain"]] as const).map(([k, t]) => (
+                <button key={k} onClick={() => setDpMode(k)} className={`py-2 rounded-xl text-sm font-semibold transition ${dpMode === k ? "bg-white text-[#5C3D1A] shadow-sm" : "text-[#8B7355]"}`}>{t}</button>
               ))}
             </div>
             {dpMode === "lain" && (
-              <div><label htmlFor="dpl" className={labelCls}>Nominal DP (min. {rp(dpMin)})</label><input id="dpl" inputMode="numeric" value={dpLain} onChange={(e) => setDpLain(e.target.value)} className={inputCls} /></div>
+              <input id="dpl" inputMode="numeric" value={dpLain} onChange={(e) => setDpLain(e.target.value)} placeholder={`Nominal DP, minimal ${rp(dpMin)}`} aria-label="Nominal DP" className={`${inputCls} mt-3`} />
             )}
-            <div className="rounded-xl bg-[#FDF6EC] p-4 text-sm space-y-1">
-              <div className="flex justify-between font-bold text-[#5C3D1A] text-base"><span>Transfer sekarang</span><span>{rp(dp)}</span></div>
-              <div className="flex justify-between text-[#8B7355]"><span>Sisa saat {cara === "antar" ? "diantar" : "diambil"}</span><span>{rp(Math.max(0, total - dp))}</span></div>
-            </div>
-            <div className="rounded-xl border-2 border-[#C8973E]/40 p-4">
-              <p className="text-xs font-bold text-[#8B7355] uppercase tracking-wider">Transfer ke</p>
-              <p className="text-[#5C3D1A] font-bold mt-1">{aturan.bank}</p>
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-[#5C3D1A] font-bold text-xl tracking-wider">{aturan.nomor}</p>
-                <button onClick={salinNomor} className="px-4 py-2 rounded-lg bg-[#F6EBD8] text-[#6B4A12] text-sm font-bold">{tersalin ? "Tersalin" : "Salin"}</button>
+
+            <div className="mt-4 rounded-2xl bg-[#1a0f07] text-white p-5">
+              <p className="text-xs text-white/60">Transfer sekarang</p>
+              <p className="text-3xl font-bold text-[#E9C77E] mt-0.5">{rp(dp)}</p>
+              <p className="text-xs text-white/60 mt-1">Sisa saat {cara === "antar" ? "diantar" : "diambil"}: {rp(Math.max(0, total - dp))}</p>
+              <div className="h-px bg-white/10 my-4" />
+              <p className="text-xs text-white/60">{aturan.bank}</p>
+              <div className="flex items-center justify-between gap-3 mt-0.5">
+                <p className="text-xl font-bold tracking-wider">{aturan.nomor}</p>
+                <button onClick={salinNomor} className={`shrink-0 px-4 h-9 rounded-full text-sm font-bold transition ${tersalin ? "bg-[#2D6A45] text-white" : "bg-[#C8973E] text-white"}`}>{tersalin ? "Tersalin ✓" : "Salin"}</button>
               </div>
-              <p className="text-sm text-[#5C3D1A]">a.n. {aturan.namaRek}</p>
+              <p className="text-sm text-white/80 mt-0.5">a.n. {aturan.namaRek}</p>
             </div>
-            <div><label htmlFor="pengirim" className={labelCls}>Nama pengirim (sesuai rekening yang dipakai transfer)</label><input id="pengirim" value={pengirim} onChange={(e) => setPengirim(e.target.value)} className={inputCls} /></div>
-            <div>
-              <label htmlFor="bukti" className={labelCls}>Foto bukti transfer</label>
-              <input id="bukti" type="file" accept="image/*" onChange={(e) => setBukti(e.target.files?.[0] ?? null)} className="block w-full text-sm text-[#5C3D1A] file:mr-3 file:rounded-lg file:border-0 file:bg-[#F6EBD8] file:px-4 file:py-2.5 file:font-bold file:text-[#6B4A12]" />
-              <p className="text-xs text-[#8B7355] mt-1.5">Foto atau tangkapan layar dari m-banking (JPG/PNG).</p>
+          </section>
+
+          <section>
+            <h2 className="text-[15px] font-bold text-[#5C3D1A] mb-3">Sudah transfer?</h2>
+            <div className="space-y-3">
+              <input id="pengirim" value={pengirim} onChange={(e) => setPengirim(e.target.value)} placeholder="Nama pemilik rekening pengirim" aria-label="Nama pengirim" className={inputCls} />
+              <label htmlFor="bukti" className={`flex items-center gap-4 rounded-2xl border border-dashed p-4 cursor-pointer transition ${bukti ? "border-[#C8973E] bg-[#FBF3E4]" : "border-[#D9C7A6] bg-white hover:border-[#C8973E]"}`}>
+                <div className="w-14 h-14 rounded-xl bg-[#F6EBD8] overflow-hidden shrink-0 flex items-center justify-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {bukti && buktiUrl ? <img src={buktiUrl} alt="" className="w-full h-full object-cover" /> : <svg viewBox="0 0 24 24" className="w-6 h-6 text-[#A67B2E]" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>}
+                </div>
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#3D2810] text-sm">{bukti ? "Bukti transfer terpilih" : "Unggah bukti transfer"}</p>
+                  <p className="text-xs text-[#8B7355] mt-0.5 truncate">{bukti ? `${bukti.name} · ketuk untuk ganti` : "Foto atau tangkapan layar m-banking"}</p>
+                </div>
+                <input id="bukti" type="file" accept="image/*" onChange={(e) => setBukti(e.target.files?.[0] ?? null)} className="sr-only" />
+              </label>
             </div>
-          </div>
-          {galat && <p role="alert" className="text-sm font-bold text-[#A33A2F] bg-[#FAEAE7] rounded-xl p-3">{galat}</p>}
+          </section>
+          {galat && <p role="alert" className="text-sm font-semibold text-[#A33A2F] bg-[#FAEAE7] rounded-xl p-3">{galat}</p>}
         </div>
       )}
 
       {/* Tombol bawah */}
       {!loading && (
-        <div className="fixed bottom-0 inset-x-0 bg-white border-t border-[#E8DCC8] z-20">
+        <div className="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur border-t border-[#EADFCB] z-20">
           <div className="max-w-2xl mx-auto px-4 py-3 flex items-center gap-3">
-            {langkah === 2 && (
-              <div className="flex-1 min-w-0">
-                <p className="text-xs text-[#8B7355]">{jumlahPorsi} item</p>
-                <p className="font-bold text-[#5C3D1A]">{rp(subtotal)}</p>
-              </div>
-            )}
             {langkah === 1 && tanggal && jam && (
               <div className="min-w-0">
                 <p className="text-xs text-[#8B7355]">{tglBagian(tanggal).hari}, {tglBagian(tanggal).tgl} {tglBagian(tanggal).bulan}</p>
                 <p className="font-bold text-[#5C3D1A]">{jam.replace(":", ".")} · {cara === "ambil" ? "Ambil" : "Diantar"}</p>
               </div>
             )}
-            {langkah === 1 && <button disabled={!jadwalSiap} onClick={() => setLangkah(2)} className="flex-1 h-14 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold disabled:opacity-40">Lanjut pilih menu</button>}
-            {langkah === 2 && <button disabled={keranjang.length === 0} onClick={() => setLangkah(3)} className="h-14 px-6 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold disabled:opacity-40">Lanjut</button>}
-            {langkah === 3 && <button disabled={mengirim || keranjang.length === 0} onClick={kirim} className="flex-1 h-14 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold disabled:opacity-50">{mengirim ? "Mengirim…" : "Kirim Pre Order"}</button>}
+            {langkah === 2 && (
+              <div className="flex-1 min-w-0">
+                <p className="text-xs text-[#8B7355]">{jumlahPorsi > 0 ? `${jumlahPorsi} item dipilih` : "Belum ada menu"}</p>
+                <p className="font-bold text-[#5C3D1A]">{rp(subtotal)}</p>
+              </div>
+            )}
+            {langkah === 3 && (
+              <div className="min-w-0">
+                <p className="text-xs text-[#8B7355]">Transfer</p>
+                <p className="font-bold text-[#5C3D1A]">{rp(dp)}</p>
+              </div>
+            )}
+            {langkah === 1 && <button disabled={!jadwalSiap} onClick={() => setLangkah(2)} className={tombolUtama}>Lanjut pilih menu</button>}
+            {langkah === 2 && <button disabled={keranjang.length === 0} onClick={() => setLangkah(3)} className={`${tombolUtama} max-w-[200px]`}>Lanjut</button>}
+            {langkah === 3 && <button disabled={mengirim || keranjang.length === 0} onClick={kirim} className={tombolUtama}>{mengirim ? "Mengirim…" : "Kirim Pre Order"}</button>}
           </div>
         </div>
       )}
@@ -489,47 +533,59 @@ function PreOrderForm() {
       {pilih && (
         <div className="fixed inset-0 z-30 bg-black/50 flex items-end sm:items-center justify-center" onClick={() => setPilih(null)}>
           <div role="dialog" aria-modal="true" aria-label={pilih.nama_paket} className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl max-h-[88vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="p-5 space-y-4">
+            {pilih.foto_url && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={pilih.foto_url} alt="" className="w-full h-44 object-cover sm:rounded-t-3xl rounded-t-3xl" />
+            )}
+            <div className="p-5 space-y-5">
               <div className="flex justify-between gap-3">
-                <div><p className="font-bold text-[#5C3D1A] font-serif text-lg">{pilih.nama_paket}</p><p className="text-[#A67B2E] font-bold text-sm">{rp(pilih.harga)}</p></div>
-                <button onClick={() => setPilih(null)} aria-label="Tutup" className="w-10 h-10 rounded-full bg-[#F6EBD8] text-[#5C3D1A] font-bold">✕</button>
+                <div>
+                  <p className="font-bold text-[#3D2810] text-lg leading-snug">{pilih.nama_paket}</p>
+                  {pilih.deskripsi && <p className="text-sm text-[#8B7355] mt-1">{pilih.deskripsi}</p>}
+                </div>
+                <button onClick={() => setPilih(null)} aria-label="Tutup" className="shrink-0 w-9 h-9 rounded-full bg-[#F1E7D6] text-[#5C3D1A]">✕</button>
               </div>
               {opsiVarian.length > 0 && (
                 <div>
-                  <p className={labelCls}>Pilih varian</p>
-                  <div className="space-y-2">
+                  <p className="text-sm font-bold text-[#5C3D1A] mb-2">Pilih varian</p>
+                  <div className="grid grid-cols-2 gap-2">
                     {opsiVarian.map((v) => (
-                      <label key={v.Id} className={`flex items-center justify-between gap-3 rounded-xl border-2 px-4 py-3 cursor-pointer ${pilihVarian === v.Id ? "border-[#C8973E] bg-[#FDF6EC]" : "border-[#E8DCC8]"}`}>
-                        <span className="flex items-center gap-3"><input type="radio" name="varian" checked={pilihVarian === v.Id} onChange={() => setPilihVarian(v.Id)} className="accent-[#C8973E]" /><span className="font-bold text-[#5C3D1A] text-sm">{v.nama}</span></span>
-                        <span className="text-xs text-[#8B7355]">{v.harga_tambahan > 0 ? `+${rp(v.harga_tambahan)}` : ""}</span>
-                      </label>
+                      <button key={v.Id} onClick={() => setPilihVarian(v.Id)} className={`text-left rounded-xl border px-3 py-2.5 transition ${pilihVarian === v.Id ? "border-[#1a0f07] bg-[#1a0f07] text-white" : "border-[#EADFCB] text-[#3D2810]"}`}>
+                        <span className="block text-sm font-semibold leading-snug">{v.nama}</span>
+                        <span className={`block text-xs mt-0.5 ${pilihVarian === v.Id ? "text-[#E9C77E]" : "text-[#8B7355]"}`}>{rp(pilih.harga + v.harga_tambahan)}</span>
+                      </button>
                     ))}
                   </div>
                 </div>
               )}
               {opsiAddon.length > 0 && (
                 <div>
-                  <p className={labelCls}>Tambahan (opsional)</p>
+                  <p className="text-sm font-bold text-[#5C3D1A] mb-2">Tambahan <span className="font-normal text-[#8B7355]">· opsional</span></p>
                   <div className="space-y-2">
-                    {opsiAddon.map((a) => (
-                      <label key={a.Id} className={`flex items-center justify-between gap-3 rounded-xl border-2 px-4 py-3 cursor-pointer ${pilihAddon.includes(a.Id) ? "border-[#C8973E] bg-[#FDF6EC]" : "border-[#E8DCC8]"}`}>
-                        <span className="flex items-center gap-3"><input type="checkbox" checked={pilihAddon.includes(a.Id)} onChange={() => setPilihAddon((p) => (p.includes(a.Id) ? p.filter((x) => x !== a.Id) : [...p, a.Id]))} className="accent-[#C8973E]" /><span className="font-bold text-[#5C3D1A] text-sm">{a.nama}</span></span>
-                        <span className="text-xs text-[#8B7355]">{a.harga_tambahan > 0 ? `+${rp(a.harga_tambahan)}` : "Gratis"}</span>
-                      </label>
-                    ))}
+                    {opsiAddon.map((a) => {
+                      const on = pilihAddon.includes(a.Id);
+                      return (
+                        <button key={a.Id} onClick={() => setPilihAddon((p) => (p.includes(a.Id) ? p.filter((x) => x !== a.Id) : [...p, a.Id]))} className={`w-full flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition ${on ? "border-[#C8973E] bg-[#FBF3E4]" : "border-[#EADFCB]"}`}>
+                          <span className="flex items-center gap-3">
+                            <span className={`w-5 h-5 rounded-md border flex items-center justify-center text-xs ${on ? "bg-[#C8973E] border-[#C8973E] text-white" : "border-[#D9C7A6]"}`}>{on ? "✓" : ""}</span>
+                            <span className="text-sm font-semibold text-[#3D2810]">{a.nama}</span>
+                          </span>
+                          <span className="text-xs text-[#8B7355]">{a.harga_tambahan > 0 ? `+${rp(a.harga_tambahan)}` : "Gratis"}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
-              <div><label htmlFor="ccat" className={labelCls}>Catatan menu (opsional)</label><input id="ccat" value={pilihCatatan} onChange={(e) => setPilihCatatan(e.target.value)} placeholder="mis. tidak pedas" className={inputCls} /></div>
-              <div className="flex items-center justify-between">
-                <p className={labelCls}>Jumlah</p>
-                <div className="flex items-center gap-3">
-                  <button onClick={() => setPilihJumlah((j) => Math.max(1, j - 1))} aria-label="Kurangi" className="w-11 h-11 rounded-full border-2 border-[#E8DCC8] text-[#5C3D1A] font-bold text-lg">−</button>
-                  <span className="w-8 text-center font-bold text-[#5C3D1A] text-lg">{pilihJumlah}</span>
-                  <button onClick={() => setPilihJumlah((j) => Math.min(500, j + 1))} aria-label="Tambah" className="w-11 h-11 rounded-full border-2 border-[#E8DCC8] text-[#5C3D1A] font-bold text-lg">+</button>
+              <input id="ccat" value={pilihCatatan} onChange={(e) => setPilihCatatan(e.target.value)} placeholder="Catatan, mis. tidak pedas (opsional)" aria-label="Catatan menu" className={inputCls} />
+              <div className="flex items-center gap-3">
+                <div className="flex items-center rounded-full border border-[#EADFCB]">
+                  <button onClick={() => setPilihJumlah((j) => Math.max(1, j - 1))} aria-label="Kurangi" className="w-11 h-12 text-[#5C3D1A] text-xl">−</button>
+                  <span className="w-8 text-center font-bold text-[#3D2810]">{pilihJumlah}</span>
+                  <button onClick={() => setPilihJumlah((j) => Math.min(500, j + 1))} aria-label="Tambah" className="w-11 h-12 text-[#5C3D1A] text-xl">+</button>
                 </div>
+                <button onClick={tambahKeKeranjang} className={tombolUtama}>Tambah · {rp(satuanPilih * pilihJumlah)}</button>
               </div>
-              <button onClick={tambahKeKeranjang} className="w-full h-14 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold">Tambah · {rp(satuanPilih * pilihJumlah)}</button>
             </div>
           </div>
         </div>
