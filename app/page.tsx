@@ -126,7 +126,7 @@ function WelcomeSplash({
     const waNumber = outletValue === "solo" ? "6281222666068" : "6281222666030";
     if (pendingAction === "reservasi") { onReservasi(outletValue); }
     else if (pendingAction === "aqiqah") { window.open(`https://wa.me/${waNumber}?text=Halo%20Yassalam%2C%20saya%20ingin%20order%20Aqiqah%20untuk%20outlet%20${outletLabel}`, "_blank"); }
-    else if (pendingAction === "preorder") { window.open(`https://wa.me/${waNumber}?text=Halo%20Yassalam%2C%20saya%20ingin%20Pre%20Order%20untuk%20outlet%20${outletLabel}`, "_blank"); }
+    else if (pendingAction === "preorder") { window.location.href = `/pre-order?outlet=${outletValue}`; }
     setPendingAction(null);
   }
 
