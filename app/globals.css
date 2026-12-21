@@ -37,6 +37,11 @@ body {
 .animate-fadeInUp {
   animation: fadeInUp 0.7s ease-out both;
 }
+/* Pergantian langkah Pre Order: sama dengan fadeInUp, tanpa sisa transform sesudah selesai
+   (bilah kategori sticky dan jendela fixed di dalamnya tetap normal) */
+.animate-langkah {
+  animation: fadeInUp 0.45s ease-out backwards;
+}
 
 button:not(:disabled) {
   cursor: pointer;

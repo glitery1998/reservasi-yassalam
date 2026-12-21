@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { supabase } from "./supabase";
 import dynamic from "next/dynamic";
 
@@ -116,6 +117,11 @@ function WelcomeSplash({
   slides: string[]; slideIndex: number; setSlideIndex: (i: number) => void; onReservasi: (outlet: string) => void;
 }) {
   const [pendingAction, setPendingAction] = useState<"reservasi" | "aqiqah" | "preorder" | null>(null);
+  const router = useRouter();
+  // Halaman Pre Order disiapkan sejak beranda tampil, supaya pindahnya seketika tanpa memuat ulang seluruh website
+  useEffect(() => {
+    router.prefetch("/pre-order");
+  }, [router]);
   useEffect(() => {
     const t = setInterval(() => setSlideIndex((slideIndex + 1) % slides.length), 4000);
     return () => clearInterval(t);
@@ -126,7 +132,7 @@ function WelcomeSplash({
     const waNumber = outletValue === "solo" ? "6281222666068" : "6281222666030";
     if (pendingAction === "reservasi") { onReservasi(outletValue); }
     else if (pendingAction === "aqiqah") { window.open(`https://wa.me/${waNumber}?text=Halo%20Yassalam%2C%20saya%20ingin%20order%20Aqiqah%20untuk%20outlet%20${outletLabel}`, "_blank"); }
-    else if (pendingAction === "preorder") { window.location.href = `/pre-order?outlet=${outletValue}`; }
+    else if (pendingAction === "preorder") { router.push(`/pre-order?outlet=${outletValue}`); }
     setPendingAction(null);
   }
 

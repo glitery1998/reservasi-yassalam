@@ -56,6 +56,10 @@ function PreOrderForm() {
   const outlet = params.get("outlet") === "jogja" ? "jogja" : params.get("outlet") === "solo" ? "solo" : null;
 
   const [langkah, setLangkah] = useState<1 | 2 | 3>(1);
+  // Ganti langkah: kembali ke atas halaman dengan halus (seperti form reservasi), langkah baru masuk dengan animasi
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [langkah]);
   const [loading, setLoading] = useState(true);
   const [kategori, setKategori] = useState<Kategori[]>([]);
   const [paket, setPaket] = useState<Paket[]>([]);
@@ -287,10 +291,10 @@ function PreOrderForm() {
       </div>
 
       {loading ? (
-        <p className="text-center text-[#8B7355] py-16">Memuat menu…</p>
+        <p className="text-center text-[#8B7355] py-16 animate-fadeInUp">Memuat menu…</p>
       ) : langkah === 1 ? (
         /* ===== LANGKAH 1: JADWAL & DATA PEMESAN (bentuk sama dengan form reservasi) ===== */
-        <div className="max-w-2xl mx-auto px-4 mt-6">
+        <div key="langkah-1" className="max-w-2xl mx-auto px-4 mt-6 animate-langkah">
           <div className="bg-white border border-[#C8973E]/12 rounded-3xl p-6 sm:p-8 shadow-lg shadow-[#C8973E]/5 space-y-5">
             <div>
               <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Kapan pesanan Anda {cara === "antar" ? "diantar" : "diambil"}?</h2>
@@ -357,7 +361,7 @@ function PreOrderForm() {
         </div>
       ) : langkah === 2 ? (
         /* ===== LANGKAH 2: MENU ===== */
-        <>
+        <div key="langkah-2" className="animate-langkah">
           <div className="sticky top-0 z-10 bg-[#FDF6EC]/95 backdrop-blur border-b border-[#EADFCB]">
             <div className="max-w-2xl mx-auto px-4 py-3 flex gap-1.5 overflow-x-auto">
               {kategori.map((k) => (
@@ -392,10 +396,10 @@ function PreOrderForm() {
               })}
             </div>
           </div>
-        </>
+        </div>
       ) : (
         /* ===== LANGKAH 3: DATA & PEMBAYARAN ===== */
-        <div className="max-w-2xl mx-auto px-4 mt-6 space-y-7">
+        <div key="langkah-3" className="max-w-2xl mx-auto px-4 mt-6 space-y-7 animate-langkah">
           <section>
             <div className="flex items-end justify-between mb-3">
               <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Pesanan Anda</h2>
