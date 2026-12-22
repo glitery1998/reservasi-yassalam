@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { keyValid, logActivity, normalizeWhatsapp, sendWhatsapp, supabaseAdmin } from "../../_shared";
 import { loadGrup, parseIds, pesanLink } from "../../_pesan";
+import { denganCatatan } from "../../../_catatanWa";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
 
   const waSent = await sendWhatsapp(
     normalizeWhatsapp(grup.no_whatsapp),
-    pesanLink({ ...grup, share_token: token })
+    denganCatatan(pesanLink({ ...grup, share_token: token }), grup.outlet, "reservasi")
   );
 
   await logActivity(

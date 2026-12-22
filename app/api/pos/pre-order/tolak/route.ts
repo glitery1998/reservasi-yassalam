@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { OUTLET_LABEL, kirimWa, normalizeWhatsapp, posKeyValid, supabaseAdmin } from "../../../pre-order/_po";
+import { denganCatatan } from "../../../_catatanWa";
 
 export const dynamic = "force-dynamic";
 
@@ -22,9 +23,9 @@ export async function POST(req: NextRequest) {
 
   const pesan =
     `Assalamu'alaikum ${po.nama},\n\nMohon maaf, Pre Order *${po.kode}* di Yassalam ${OUTLET_LABEL[po.outlet]} *belum dapat kami proses*.\n\n` +
-    `Alasan: ${alasan}\n\nSilakan balas pesan ini atau hubungi admin outlet untuk dibantu lebih lanjut, termasuk pengembalian DP bila sudah ditransfer.\n\n` +
+    `Alasan: ${alasan}\n\nSilakan hubungi CS outlet melalui nomor di bawah untuk dibantu lebih lanjut, termasuk pengembalian DP bila sudah ditransfer.\n\n` +
     `Detail pesanan: ${req.nextUrl.origin}/pre-order/${po.token}`;
-  await kirimWa(normalizeWhatsapp(po.no_whatsapp), pesan);
+  await kirimWa(normalizeWhatsapp(po.no_whatsapp), denganCatatan(pesan, po.outlet, "po"));
 
   return NextResponse.json({ success: true });
 }

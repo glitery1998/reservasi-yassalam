@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { keyValid, logActivity, normalizeWhatsapp, sendWhatsapp, supabaseAdmin } from "../../_shared";
 import { loadGrup, parseIds, pesanKonfirmasi } from "../../_pesan";
+import { denganCatatan } from "../../../_catatanWa";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
 
   let waSent: boolean | null = null;
   if (wasPending && grup.no_whatsapp) {
-    waSent = await sendWhatsapp(normalizeWhatsapp(grup.no_whatsapp), pesanKonfirmasi(grup, dp));
+    waSent = await sendWhatsapp(normalizeWhatsapp(grup.no_whatsapp), denganCatatan(pesanKonfirmasi(grup, dp), grup.outlet, "reservasi"));
   }
 
   return NextResponse.json({ success: true, wa_sent: waSent });

@@ -16,6 +16,7 @@ import {
 } from "../../_shared";
 import { loadGrup, parseIds } from "../../_pesan";
 import type { Grup } from "../../_pesan";
+import { denganCatatan } from "../../../_catatanWa";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +68,7 @@ function pesanUbah(g: Grup) {
     (g.dp_amount > 0 ? `Uang muka: ${rupiah(g.dp_amount)}\n` : "") +
     linkMenu +
     `\nUnduh tiket reservasi (masukkan nomor WhatsApp Anda):\n${SITE_URL}/cek-reservasi\n` +
-    `\nJika ada yang tidak sesuai, silakan hubungi kami.\n\nTerima kasih 🙏`
+    `\nJika ada yang tidak sesuai, silakan hubungi CS outlet melalui nomor di bawah.\n\nTerima kasih 🙏`
   );
 }
 
@@ -316,7 +317,7 @@ export async function POST(request: Request) {
   let waSent: boolean | null = null;
   if (kirimWa && noWa) {
     const baru = await loadGrup(finalIds);
-    waSent = baru ? await sendWhatsapp(normalizeWhatsapp(noWa), pesanUbah(baru)) : false;
+    waSent = baru ? await sendWhatsapp(normalizeWhatsapp(noWa), denganCatatan(pesanUbah(baru), baru.outlet, "reservasi")) : false;
   }
 
   return NextResponse.json({ success: true, ids: finalIds, wa_sent: waSent });

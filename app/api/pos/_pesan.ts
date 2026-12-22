@@ -136,9 +136,7 @@ export function pesanKonfirmasiBot(g: Grup) {
     detailBlok(g, g.dp_amount) +
     linkMenu(g) +
     LINK_TIKET +
-    `\nPesan ini dikirim secara otomatis, sehingga mohon maaf kami belum dapat membalas pesan di nomor ini. ` +
-    `Apabila ada pertanyaan atau perubahan reservasi, silakan menghubungi pihak outlet.\n\n` +
-    `Terima kasih atas kepercayaan Anda. Kami menantikan kedatangan Anda di Yassalam 🙏`
+    `\nTerima kasih atas kepercayaan Anda. Kami menantikan kedatangan Anda di Yassalam 🙏`
   );
 }
 
@@ -156,6 +154,6 @@ export function pesanLink(g: Grup) {
 export function pesanBatal(g: Grup) {
   return (
     `Halo ${g.nama_tamu}, reservasi Anda pada ${tglLabel(g.tanggal)} jam ${g.jam.slice(0, 5)} di Yassalam Arabian Resto ${outletLabel(g.outlet)} telah dibatalkan.\n\n` +
-    `Jika ini tidak sesuai atau Anda ingin menjadwalkan ulang, silakan hubungi kami.\n\nTerima kasih 🙏`
+    `Jika ini tidak sesuai atau Anda ingin menjadwalkan ulang, silakan hubungi CS outlet melalui nomor di bawah.\n\nTerima kasih 🙏`
   );
 }

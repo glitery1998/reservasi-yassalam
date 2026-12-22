@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { OUTLET_LABEL, formatRupiah, formatTanggal, kirimWa, normalizeWhatsapp, posKeyValid, supabaseAdmin } from "../../../pre-order/_po";
+import { denganCatatan } from "../../../_catatanWa";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,7 @@ export async function POST(req: NextRequest) {
     `DP diterima: ${formatRupiah(po.dp_amount)}\n` +
     (sisa > 0 ? `Sisa dibayar saat ${po.cara === "antar" ? "diantar" : "diambil"}: ${formatRupiah(sisa)}\n` : `Pesanan sudah lunas.\n`) +
     `\nDetail pesanan: ${req.nextUrl.origin}/pre-order/${po.token}\n\nJazakumullah khairan 🙏`;
-  await kirimWa(normalizeWhatsapp(po.no_whatsapp), pesan);
+  await kirimWa(normalizeWhatsapp(po.no_whatsapp), denganCatatan(pesan, po.outlet, "po"));
 
   return NextResponse.json({ success: true });
 }

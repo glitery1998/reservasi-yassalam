@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
+import { denganCatatan } from "../../../_catatanWa";
 import {
   DATE_RE,
   OUTLETS,
@@ -166,7 +167,7 @@ export async function POST(request: Request) {
     `\nUnduh tiket reservasi (masukkan nomor WhatsApp Anda):\n${SITE_URL}/cek-reservasi\n` +
     `\nTerima kasih 🙏`;
 
-  const waSent = await sendWhatsapp(normalizeWhatsapp(noWa), pesan);
+  const waSent = await sendWhatsapp(normalizeWhatsapp(noWa), denganCatatan(pesan, outlet, "reservasi"));
 
   return NextResponse.json({ success: true, token, ids, status, wa_sent: waSent });
 }

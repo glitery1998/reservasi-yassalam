@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hapusBukti, simpanBukti } from "../_bukti";
+import { denganCatatan } from "../_catatanWa";
 import {
   OUTLET_LABEL, addDays, formatRupiah, formatTanggal, getSettings, kirimWa, menitDari,
   normalizeWhatsapp, supabaseAdmin, todayJakarta,
@@ -175,7 +176,7 @@ export async function POST(req: NextRequest) {
     `Total: ${formatRupiah(total)}\nDP: ${formatRupiah(dpAmount)} (pengirim: ${namaPengirim})\n` +
     `No. WA: ${noWhatsapp}\n\nCek bukti transfer dan terima pesanan di tablet POS (menu PO Online).`;
   await Promise.all([
-    kirimWa(normalizeWhatsapp(noWhatsapp), pesanPelanggan),
+    kirimWa(normalizeWhatsapp(noWhatsapp), denganCatatan(pesanPelanggan, outlet, "po")),
     ...nomorAdmin.map((n) => kirimWa(n, pesanAdmin)),
   ]);
 

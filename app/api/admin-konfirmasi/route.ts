@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { findKonflik, normalizeWhatsapp, sendWhatsapp, supabaseAdmin } from "../pos/_shared";
 import { loadGrup, pesanKonfirmasiBot } from "../pos/_pesan";
+import { denganCatatan } from "../_catatanWa";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +64,7 @@ export async function POST(req: NextRequest) {
   if (!wasConfirmed) {
     const grup = await loadGrup(ids);
     if (grup?.no_whatsapp) {
-      waSent = await sendWhatsapp(normalizeWhatsapp(grup.no_whatsapp), pesanKonfirmasiBot({ ...grup, share_token: shareToken }));
+      waSent = await sendWhatsapp(normalizeWhatsapp(grup.no_whatsapp), denganCatatan(pesanKonfirmasiBot({ ...grup, share_token: shareToken }), grup.outlet, "reservasi"));
     }
   }
 
