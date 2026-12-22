@@ -10,7 +10,8 @@ type Pesanan = {
 type Item = { nama: string; varian_nama: string | null; addon_nama: string[]; jumlah: number; subtotal: number; catatan: string | null };
 
 const OUTLET_LABEL: Record<string, string> = { solo: "Solo", jogja: "Yogyakarta" };
-const WA_OUTLET: Record<string, string> = { solo: "6281222666068", jogja: "6281222666030" };
+// Nomor CS Pre Order per outlet (dari pemilik 22 Des 2026; sama dengan app/api/_catatanWa.ts)
+const WA_OUTLET: Record<string, string> = { solo: "62818597103", jogja: "6281222666050" };
 const rp = (n: number) => "Rp " + Math.round(n).toLocaleString("id-ID");
 const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
