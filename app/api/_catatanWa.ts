@@ -5,7 +5,7 @@
 export type KeperluanWa = "reservasi" | "po";
 
 const WA_CS_OUTLET: Record<string, { nama: string; reservasi: string; po: string }> = {
-  solo: { nama: "Solo", reservasi: "62818597103", po: "62818597103" },
+  solo: { nama: "Solo", reservasi: "6281222666068", po: "62818597103" },
   jogja: { nama: "Yogyakarta", reservasi: "6281222666030", po: "6281222666050" },
 };
 
