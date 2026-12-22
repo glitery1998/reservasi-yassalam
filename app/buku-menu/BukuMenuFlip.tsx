@@ -3,6 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import HTMLFlipBook from "react-pageflip";
 import { CoverPage, muatSekitar, Page } from "../MenuFlipbook";
 
+// Lebar satu halaman di layar: HP satu halaman hampir selebar layar, layar lebar maksimal 560 px per halaman.
+// Peramban memilih versi 800 px atau 1200 px dari ukuran ini (lihat srcSetHalaman di MenuFlipbook).
+const UKURAN_HALAMAN = "(max-width: 640px) 92vw, 560px";
+
 type FlipApi = { pageFlip: () => { flipNext: () => void; flipPrev: () => void } | undefined };
 
 // Buku menu ukuran besar untuk /buku-menu. Di layar lebar buku langsung terbuka: sampul di kiri, halaman 1 di kanan (seperti buku
@@ -52,7 +56,7 @@ export default function BukuMenuFlip({ halaman }: { halaman: string[] }) {
   const n = halaman.length;
   // Halaman pertama disiapkan lebih dulu; sisanya dimuat sedikit demi sedikit saat buku dibalik
   useEffect(() => {
-    muatSekitar(halaman, 0, 2);
+    muatSekitar(halaman, 0, 2, UKURAN_HALAMAN);
   }, [halaman]);
 
   // posisi = indeks halaman kiri yang tampil (0 = sampul). Bentangan: sampul + hal 1, hal 2-3, dst.
@@ -88,7 +92,7 @@ export default function BukuMenuFlip({ halaman }: { halaman: string[] }) {
         onFlip={(e: { data: number }) => {
           setPosisi(e.data);
           bunyi();
-          muatSekitar(halaman, e.data);
+          muatSekitar(halaman, e.data, 3, UKURAN_HALAMAN);
         }}
         onInit={(e: { data: { mode: string } }) => setMendatar(e.data?.mode === 'landscape')}
         onChangeOrientation={(e: { data: string }) => setMendatar(e.data === 'landscape')}
@@ -96,7 +100,7 @@ export default function BukuMenuFlip({ halaman }: { halaman: string[] }) {
       >
         <CoverPage type="front" />
         {halaman.map((img, i) => (
-          <Page key={img} image={img} pageNumber={i + 1} />
+          <Page key={img} image={img} pageNumber={i + 1} sizes={UKURAN_HALAMAN} />
         ))}
         {tutup && <CoverPage type="back" />}
       </HTMLFlipBook>

@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useState } from "react";
-import { halamanMenu } from "../MenuFlipbook";
+import { halamanMenu, srcSetHalaman } from "../MenuFlipbook";
 
 // react-pageflip butuh window, jadi buku dimuat hanya di browser
 const BukuMenuFlip = dynamic(() => import("./BukuMenuFlip"), {
@@ -30,7 +30,7 @@ export default function BukuMenu() {
       <div className="relative z-10">
         <header className="mx-auto flex max-w-3xl flex-col items-center px-4 pt-10 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.PNG" alt="Yassalam" className="h-24 w-auto drop-shadow-2xl" />
+          <img src="/logo-500.webp" alt="Yassalam" width={500} height={694} className="h-24 w-auto drop-shadow-2xl" />
           <p className="mt-4 text-sm tracking-[0.5em] text-[#C8973E]/50">━━━ ✦ ━━━</p>
           <h1 className="mt-3 font-serif text-3xl italic text-[#C8973E]">Buku Menu</h1>
           <p className="mt-2 text-sm text-[#e8dcc8]/70">Yassalam Arabian Resto &amp; Catering</p>
@@ -67,6 +67,8 @@ export default function BukuMenu() {
                 <img
                   key={src}
                   src={src}
+                  srcSet={srcSetHalaman(src)}
+                  sizes="(max-width: 704px) 92vw, 672px"
                   alt={`Halaman menu ${i + 1}`}
                   loading={i < 2 ? "eager" : "lazy"}
                   width={1200}

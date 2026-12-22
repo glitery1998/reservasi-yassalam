@@ -72,21 +72,35 @@ function isTimeOverlap(startA: string, endA: string, startB: string, endB: strin
 
 /* ========== KOMPONEN KECIL ========== */
 
-function AreaCardPhotos({ photos, icon, gradient }: { photos: string[]; icon: string; gradient: string }) {
-  const [idx, setIdx] = useState(0);
+// Slideshow foto: yang dimuat hanya foto yang sedang tampil + satu berikutnya, foto lain menyusul sesuai giliran.
+// Dulu semua foto tiap kartu dimuat sekaligus (puluhan foto saat halaman dibuka) sehingga foto pertama lambat muncul.
+function useGiliranFoto(jumlah: number, jedaMs: number) {
+  const [g, setG] = useState({ idx: 0, terjauh: 0 });
   useEffect(() => {
-    if (photos.length < 2) return;
-    const t = setInterval(() => setIdx((i) => (i + 1) % photos.length), 3000);
+    if (jumlah < 2) return;
+    const t = setInterval(() => setG((s) => {
+      const idx = (s.idx + 1) % jumlah;
+      return { idx, terjauh: Math.max(s.terjauh, idx) };
+    }), jedaMs);
     return () => clearInterval(t);
-  }, [photos.length]);
+  }, [jumlah, jedaMs]);
+  return { idx: jumlah > 0 ? g.idx % jumlah : 0, dimuat: (i: number) => i <= g.terjauh + 1 };
+}
+
+// Lebar foto kartu: 1 kolom di HP, 2 kolom di tablet, 3 kolom di laptop. Di HP cukup ±2x lebar layar
+// (tetap tajam, ukurannya sepertiga lebih kecil dari versi 3x).
+const UKURAN_FOTO_KARTU = "(max-width: 640px) 70vw, (max-width: 1024px) 50vw, 400px";
+
+function AreaCardPhotos({ photos, icon, gradient }: { photos: string[]; icon: string; gradient: string }) {
+  const { idx, dimuat } = useGiliranFoto(photos.length, 3000);
   if (photos.length === 0) return (
     <div className={`w-full h-full bg-gradient-to-br ${gradient} flex items-center justify-center`}>
       <span className="text-5xl opacity-30">{icon}</span>
     </div>
   );
   return <>
-    {photos.map((url, i) => (
-      <Image key={url} src={url} alt="" fill sizes="(max-width: 768px) 100vw, 400px" className="object-cover transition-opacity duration-1000" style={{ opacity: i === idx ? 1 : 0 }} />
+    {photos.map((url, i) => dimuat(i) && (
+      <Image key={url} src={url} alt="" fill sizes={UKURAN_FOTO_KARTU} className="object-cover transition-opacity duration-1000" style={{ opacity: i === idx ? 1 : 0 }} />
     ))}
   </>;
 }
@@ -372,7 +386,7 @@ function SpotlightTour({ steps, onFinish }: { steps: { targetId: string; text: s
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={isLast ? "/guide_celebrate.png" : "/guide_point_v2.png"}
+          src={isLast ? "/guide_celebrate.webp" : "/guide_point_v2.webp"}
           alt=""
           aria-hidden="true"
           className="w-full h-full object-contain"
@@ -495,6 +509,11 @@ function AreaGalleryModal({ area, tables, gradient, icon, onClose }: {
 
         {/* Panel kanan: foto besar */}
         <div className={`relative flex-1 min-w-0 aspect-[4/3] md:aspect-auto md:h-full bg-gradient-to-br ${gradient} overflow-hidden`}>
+          {/* Foto meja berikutnya dimuat diam-diam, supaya saat bergeser fotonya langsung tampil */}
+          {photos.length > 1 && (
+            <Image key={`berikut-${photos[(activeIdx + 1) % photos.length].Id}`} src={photos[(activeIdx + 1) % photos.length].foto_url!} alt="" aria-hidden
+              fill sizes="(max-width: 768px) 100vw, 600px" className="object-cover opacity-0 pointer-events-none" />
+          )}
           {activeTable?.foto_url ? (
             <Image src={activeTable.foto_url} alt={activeTable.nama_meja || `Meja ${activeTable.nomor_meja}`}
               fill sizes="(max-width: 768px) 100vw, 600px" className="object-cover transition-opacity duration-700" />
@@ -534,18 +553,13 @@ function AreaGalleryModal({ area, tables, gradient, icon, onClose }: {
 }
 
 function GabunganSlideshow({ photos }: { photos: { url: string; label: string }[] }) {
-  const [idx, setIdx] = useState(0);
-  useEffect(() => {
-    if (photos.length < 2) return;
-    const t = setInterval(() => setIdx((i) => (i + 1) % photos.length), 3000);
-    return () => clearInterval(t);
-  }, [photos.length]);
+  const { idx, dimuat } = useGiliranFoto(photos.length, 3000);
 
   return (
     <div className="relative w-full h-40 rounded-xl overflow-hidden mb-3">
-      {photos.map((p, i) => (
+      {photos.map((p, i) => dimuat(i) && (
         <Image key={p.url} src={p.url} alt={p.label}
-          fill sizes="(max-width: 768px) 100vw, 400px" className="object-cover transition-opacity duration-700"
+          fill sizes={UKURAN_FOTO_KARTU} className="object-cover transition-opacity duration-700"
           style={{ opacity: i === idx ? 1 : 0 }} />
       ))}
       <div className="absolute bottom-2 left-2 bg-black/50 text-white text-[10px] px-2 py-0.5 rounded-full backdrop-blur-sm">
@@ -791,7 +805,8 @@ export default function Home() {
 
   // Preload gambar maskot panduan (tour) begitu halaman dibuka, biar pas tour muncul gambarnya udah siap di cache
   useEffect(() => {
-    ["/guide_point_v2.png", "/guide_celebrate.png"].forEach((src) => {
+    // WebP kecil (25–28 KB), dulu PNG 186 KB
+    ["/guide_point_v2.webp", "/guide_celebrate.webp"].forEach((src) => {
       const img = new window.Image();
       img.src = src;
     });

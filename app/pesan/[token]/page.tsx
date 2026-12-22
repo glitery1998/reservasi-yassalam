@@ -392,8 +392,8 @@ export default function PesanMenuPage() {
               <div key={m.Id} className="bg-white border border-[#E8DCC8] rounded-2xl overflow-hidden group hover:border-[#C8973E]/30 hover:shadow-lg hover:shadow-[#C8973E]/5 transition-all flex sm:block gap-3 sm:gap-0 p-3 sm:p-0">
                 <div className="w-24 h-24 sm:w-full sm:h-36 rounded-xl sm:rounded-none bg-[#FDF6EC] relative overflow-hidden shrink-0">
                   {m.foto_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={m.foto_url} alt={m.nama_paket} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                    // Diperkecil server sesuai kotak foto (HP 96 px, layar lebar ±320 px); dulu foto asli sampai 1,3 MB
+                    <Image src={m.foto_url} alt={m.nama_paket} fill sizes="(max-width: 640px) 96px, 320px" className="object-cover group-hover:scale-105 transition-transform duration-500" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-2xl sm:text-3xl text-[#C8973E]/20">🍽</div>
                   )}

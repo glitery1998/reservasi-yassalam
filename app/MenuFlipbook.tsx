@@ -7,27 +7,38 @@ export const TOTAL_PAGES = 34;
 // WebP (sekitar 40% lebih kecil dari JPG aslinya; JPG tetap disimpan untuk gambar pratinjau link)
 export const halamanMenu = () => Array.from({ length: TOTAL_PAGES }, (_, i) => `/menu/menu-${String(i + 1).padStart(2, "0")}.webp`);
 
+// Tiap halaman punya dua ukuran: 800 px (menu-XX-800.webp, ±90 KB) dan 1200 px (aslinya, ±250 KB). Peramban
+// memilih sendiri sesuai lebar tampil di layar (srcSet + sizes), jadi HP tidak perlu mengunduh versi besar.
+// Bila gambar halaman diganti, buat ulang versi 800 px-nya juga.
+export const srcSetHalaman = (src: string) => `${src.replace(/\.webp$/, "-800.webp")} 800w, ${src} 1200w`;
+// Buku kecil di halaman awal (lebar halaman ±150–300 px): selalu cukup versi 800 px
+export const UKURAN_HALAMAN_KECIL = "260px";
+
 // Gambar halaman tidak dimuat sekaligus (dulu 31 gambar, sekitar 11 MB, membuat HP tersendat). Halaman yang belum terlihat
 // disembunyikan buku (display: none) sehingga loading="lazy" menundanya; beberapa halaman di depan dimuat lebih dulu
-// supaya saat dibalik gambarnya sudah siap.
+// supaya saat dibalik gambarnya sudah siap. Pemuatan awal memakai srcSet & sizes yang sama dengan <img> halamannya,
+// supaya peramban memilih berkas yang sama dan tidak mengunduh dua kali.
 const sudahDimuat = new Set<string>();
-export function muatSekitar(halaman: string[], indeks: number, maju = 3) {
+export function muatSekitar(halaman: string[], indeks: number, maju = 3, sizes = UKURAN_HALAMAN_KECIL) {
   for (let i = Math.max(0, indeks - 1); i <= Math.min(halaman.length - 1, indeks + maju); i++) {
     const src = halaman[i];
-    if (sudahDimuat.has(src)) continue;
-    sudahDimuat.add(src);
+    const kunci = `${src}|${sizes}`;
+    if (sudahDimuat.has(kunci)) continue;
+    sudahDimuat.add(kunci);
     const img = new Image();
     img.decoding = "async";
+    img.sizes = sizes;
+    img.srcset = srcSetHalaman(src);
     img.src = src;
   }
 }
 
-export const Page = forwardRef<HTMLDivElement, { image: string; pageNumber: number }>(
-  ({ image, pageNumber }, ref) => {
+export const Page = forwardRef<HTMLDivElement, { image: string; pageNumber: number; sizes?: string }>(
+  ({ image, pageNumber, sizes = UKURAN_HALAMAN_KECIL }, ref) => {
     return (
       <div ref={ref} className="bg-transparent relative">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={image} alt={`Halaman menu ${pageNumber}`} loading="lazy" decoding="async" width={1200} height={1697} className="w-full h-full object-contain" />
+        <img src={image} srcSet={srcSetHalaman(image)} sizes={sizes} alt={`Halaman menu ${pageNumber}`} loading="lazy" decoding="async" width={1200} height={1697} className="w-full h-full object-contain" />
       </div>
     );
   }
@@ -94,8 +105,10 @@ export const CoverPage = forwardRef<HTMLDivElement, { type: "front" | "back" }>(
           {/* Logo */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/logo.PNG"
+            src="/logo-500.webp"
             alt="Yassalam"
+            width={500}
+            height={694}
             className="w-[45%] h-auto drop-shadow-lg"
             style={{ filter: type === "front" ? "brightness(0.8) contrast(1.2)" : "brightness(0.7) contrast(1.1)" }}
           />

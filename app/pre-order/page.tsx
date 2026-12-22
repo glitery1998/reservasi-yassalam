@@ -363,8 +363,8 @@ function PreOrderForm() {
                 return (
                   <button key={p.Id} onClick={() => bukaPilih(p)} className="w-full text-left p-3 flex gap-3 items-center hover:bg-[#FDF9F2] transition">
                     <div className="relative w-[72px] h-[72px] rounded-xl bg-[#F6EBD8] overflow-hidden shrink-0 flex items-center justify-center">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      {p.foto_url ? <img src={p.foto_url} alt="" loading="lazy" className="w-full h-full object-cover" /> : <svg viewBox="0 0 24 24" className="w-7 h-7 text-[#D9C29A]" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 13h16a8 8 0 0 1-16 0zM12 5v2M9 6l.5 1.5M15 6l-.5 1.5" /></svg>}
+                      {/* Foto diperkecil server ke ukuran kotak 72 px (dulu foto asli sampai 1,3 MB) */}
+                      {p.foto_url ? <Image src={p.foto_url} alt="" fill sizes="72px" className="object-cover" /> : <svg viewBox="0 0 24 24" className="w-7 h-7 text-[#D9C29A]" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 13h16a8 8 0 0 1-16 0zM12 5v2M9 6l.5 1.5M15 6l-.5 1.5" /></svg>}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-[#3D2810] leading-snug">{p.nama_paket}</p>
@@ -526,8 +526,9 @@ function PreOrderForm() {
         <div className="fixed inset-0 z-30 bg-black/50 flex items-end sm:items-center justify-center" onClick={() => setPilih(null)}>
           <div role="dialog" aria-modal="true" aria-label={pilih.nama_paket} className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl max-h-[88vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             {pilih.foto_url && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={pilih.foto_url} alt="" className="w-full h-44 object-cover sm:rounded-t-3xl rounded-t-3xl" />
+              <div className="relative w-full h-44 overflow-hidden rounded-t-3xl">
+                <Image src={pilih.foto_url} alt="" fill sizes="(max-width: 640px) 100vw, 448px" className="object-cover" />
+              </div>
             )}
             <div className="p-5 space-y-5">
               <div className="flex justify-between gap-3">

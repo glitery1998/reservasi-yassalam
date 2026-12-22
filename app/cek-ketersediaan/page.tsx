@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 
 import { supabase } from "../supabase";
 
@@ -189,9 +190,8 @@ export default function CekKetersediaanPage() {
                         <div key={`${meja.tipe}-${meja.id}`} className="flex items-center gap-3 bg-[#FDF6EC] border border-[#E8DCC8] rounded-xl p-2.5">
                           {meja.foto_url ? (
                             <button onClick={() => setLightboxMeja(meja)} aria-label="Lihat foto meja"
-                              className="w-14 h-14 rounded-lg overflow-hidden shrink-0 border border-[#E8DCC8]">
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={meja.foto_url} alt={meja.nama} className="w-full h-full object-cover" />
+                              className="relative w-14 h-14 rounded-lg overflow-hidden shrink-0 border border-[#E8DCC8]">
+                              <Image src={meja.foto_url} alt={meja.nama} fill sizes="56px" className="object-cover" />
                             </button>
                           ) : (
                             <div className="w-14 h-14 rounded-lg shrink-0 bg-[#E8DCC8]/40 flex items-center justify-center text-lg">🪑</div>
