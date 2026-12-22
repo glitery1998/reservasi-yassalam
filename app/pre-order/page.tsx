@@ -1,28 +1,19 @@
 "use client";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
-import { supabase } from "../supabase";
+import { ATURAN_AWAL, dataPoSiap, menitDari, siapkanDataPo, todayJakarta } from "./dataPo";
+import type { DataPo, Kategori, Libur, Opsi, Paket } from "./dataPo";
 
-type Kategori = { Id: number; nama: string; urutan: number };
-type Paket = { Id: number; nama_paket: string; deskripsi: string; harga: number; kategori_id: number | null; foto_url: string | null; urutan: number; punya_varian: boolean };
-type Opsi = { Id: number; menu_id: number; nama: string; harga_tambahan: number; urutan: number };
 type Baris = { key: string; menuId: number; nama: string; varianId: number | null; varianNama: string | null; addonIds: number[]; addonNama: string[]; satuan: number; jumlah: number; catatan: string };
 
 const OUTLET_LABEL: Record<string, string> = { solo: "Solo", jogja: "Yogyakarta" };
 const rp = (n: number) => "Rp " + Math.round(n).toLocaleString("id-ID");
 
-function todayJakarta() {
-  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
-}
 function addDays(iso: string, days: number) {
   const d = new Date(iso + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
-}
-function menitDari(jam: string | undefined) {
-  const m = /^(\d{1,2})[:.](\d{2})/.exec((jam || "").trim());
-  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -60,14 +51,19 @@ function PreOrderForm() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [langkah]);
-  const [loading, setLoading] = useState(true);
-  const [kategori, setKategori] = useState<Kategori[]>([]);
-  const [paket, setPaket] = useState<Paket[]>([]);
-  const [varian, setVarian] = useState<Opsi[]>([]);
-  const [addon, setAddon] = useState<Opsi[]>([]);
-  const [aktifKat, setAktifKat] = useState<number | null>(null);
-  const [aturan, setAturan] = useState({ minHari: 1, maxHari: 30, buka: 600, tutup: 1260, bank: "", nomor: "", namaRek: "" });
-  const [libur, setLibur] = useState<{ tanggal_mulai: string; tanggal_selesai: string; alasan: string | null }[]>([]);
+  // Menu & aturan jadwal: bila beranda sudah menyiapkannya (saat tombol Pre Order ditekan), langsung dipakai
+  // sehingga form tampil seketika seperti reservasi, tanpa "Memuat menu…"
+  const [awal] = useState(() => (outlet ? dataPoSiap(outlet) : null));
+  const [loading, setLoading] = useState(!awal);
+  const [gagal, setGagal] = useState(false);
+  const [percobaan, setPercobaan] = useState(0);
+  const [kategori, setKategori] = useState<Kategori[]>(awal?.kategori ?? []);
+  const [paket, setPaket] = useState<Paket[]>(awal?.paket ?? []);
+  const [varian, setVarian] = useState<Opsi[]>(awal?.varian ?? []);
+  const [addon, setAddon] = useState<Opsi[]>(awal?.addon ?? []);
+  const [aktifKat, setAktifKat] = useState<number | null>(awal?.kategori[0]?.Id ?? null);
+  const [aturan, setAturan] = useState(awal?.aturan ?? ATURAN_AWAL);
+  const [libur, setLibur] = useState<Libur[]>(awal?.libur ?? []);
 
   const [tanggal, setTanggal] = useState("");
   const [jam, setJam] = useState("");
@@ -99,50 +95,34 @@ function PreOrderForm() {
   const [galat, setGalat] = useState("");
   const [tersalin, setTersalin] = useState(false);
 
-  const muat = useCallback(async () => {
-    if (!outlet) return;
-    setLoading(true);
-    const kunci = ["po_min_hari", "po_max_hari", `jam_buka_${outlet}`, `jam_tutup_${outlet}`, `rekening_bank_${outlet}`, `rekening_nomor_${outlet}`, `rekening_nama_${outlet}`];
-    const [{ data: kat }, { data: pk }, { data: set }, { data: lb }] = await Promise.all([
-      supabase.from("MenuKategori").select("Id, nama, urutan").eq("outlet", outlet).eq("aktif", true).order("urutan"),
-      supabase.from("MenuPaket").select("Id, nama_paket, deskripsi, harga, kategori_id, foto_url, urutan, punya_varian").eq("outlet", outlet).eq("aktif", true).order("urutan"),
-      supabase.from("AppSettings").select("key, value").in("key", kunci),
-      supabase.from("LiburOutlet").select("tanggal_mulai, tanggal_selesai, alasan").eq("outlet", outlet).gte("tanggal_selesai", todayJakarta()),
-    ]);
-    const s = Object.fromEntries(((set || []) as { key: string; value: string }[]).map((r) => [r.key, String(r.value ?? "")]));
-    const angka = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
-    setAturan({
-      minHari: angka(s.po_min_hari, 1),
-      maxHari: angka(s.po_max_hari, 30),
-      buka: menitDari(s[`jam_buka_${outlet}`]) ?? 600,
-      tutup: menitDari(s[`jam_tutup_${outlet}`]) ?? 1260,
-      bank: s[`rekening_bank_${outlet}`] || "",
-      nomor: s[`rekening_nomor_${outlet}`] || "",
-      namaRek: s[`rekening_nama_${outlet}`] || "",
-    });
-    setLibur((lb || []) as typeof libur);
-    const katList = (kat || []) as Kategori[];
-    const pkList = (pk || []) as Paket[];
-    const ids = pkList.map((p) => p.Id);
-    if (ids.length > 0) {
-      const [{ data: v }, { data: a }] = await Promise.all([
-        supabase.from("MenuVarian").select("Id, menu_id, nama, harga_tambahan, urutan").in("menu_id", ids).eq("aktif", true).order("urutan"),
-        supabase.from("MenuAddon").select("Id, menu_id, nama, harga_tambahan, urutan").in("menu_id", ids).eq("aktif", true).order("urutan"),
-      ]);
-      setVarian((v || []) as Opsi[]);
-      setAddon((a || []) as Opsi[]);
-    }
-    const katAda = katList.filter((k) => pkList.some((p) => p.kategori_id === k.Id));
-    setKategori(katAda);
-    setPaket(pkList);
-    setAktifKat(katAda[0]?.Id ?? null);
-    setLoading(false);
-  }, [outlet]);
-
+  // Ambil (atau pakai) data outlet ini. Data yang sudah disiapkan beranda dipakai ulang; isinya sama, jadi
+  // React tidak menggambar ulang. Gagal (sinyal putus): tampil tombol Coba lagi.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void muat();
-  }, [muat]);
+    if (!outlet) return;
+    let batal = false;
+    const pasang = (d: DataPo) => {
+      setAturan(d.aturan);
+      setLibur(d.libur);
+      setVarian(d.varian);
+      setAddon(d.addon);
+      setKategori(d.kategori);
+      setPaket(d.paket);
+      setAktifKat((k) => (k !== null && d.kategori.some((x) => x.Id === k) ? k : (d.kategori[0]?.Id ?? null)));
+      setGagal(false);
+      setLoading(false);
+    };
+    siapkanDataPo(outlet).then(
+      (d) => { if (!batal) pasang(d); },
+      () => { if (!batal) { setGagal(true); setLoading(false); } },
+    );
+    return () => { batal = true; };
+  }, [outlet, percobaan]);
+
+  const cobaLagi = () => {
+    setGagal(false);
+    setLoading(true);
+    setPercobaan((n) => n + 1);
+  };
 
   const hariIni = todayJakarta();
   const tglMin = addDays(hariIni, aturan.minHari);
@@ -290,7 +270,12 @@ function PreOrderForm() {
         </div>
       </div>
 
-      {loading ? (
+      {gagal ? (
+        <div className="text-center py-16 px-6 animate-fadeInUp">
+          <p className="text-[#8B7355]">Menu gagal dimuat. Periksa sinyal internet Anda.</p>
+          <button onClick={cobaLagi} className="mt-4 h-12 px-6 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold">Coba lagi</button>
+        </div>
+      ) : loading ? (
         <p className="text-center text-[#8B7355] py-16 animate-fadeInUp">Memuat menu…</p>
       ) : langkah === 1 ? (
         /* ===== LANGKAH 1: JADWAL & DATA PEMESAN (bentuk sama dengan form reservasi) ===== */
@@ -508,7 +493,7 @@ function PreOrderForm() {
       )}
 
       {/* Tombol bawah */}
-      {!loading && (
+      {!loading && !gagal && (
         <div className="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur border-t border-[#EADFCB] z-20">
           <div className="max-w-2xl mx-auto px-4 py-3 flex items-center gap-3">
             {langkah === 1 && tanggal && jam && (
