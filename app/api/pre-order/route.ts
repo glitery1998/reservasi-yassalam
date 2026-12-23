@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hapusBukti, simpanBukti } from "../_bukti";
 import { denganCatatan } from "../_catatanWa";
+import { LABEL_HARI, jadwalDari, jamPadaTanggal, kelompokHari, kunciJam } from "../../jamOperasional";
 import {
   OUTLET_LABEL, addDays, formatRupiah, formatTanggal, getSettings, kirimWa, menitDari,
   normalizeWhatsapp, supabaseAdmin, todayJakarta,
@@ -57,17 +58,21 @@ export async function POST(req: NextRequest) {
   if (itemsIn.length > 60) return fail("Terlalu banyak baris pesanan");
 
   /* ---- Aturan tanggal & jam ---- */
-  const set = await getSettings(["po_min_hari", "po_max_hari", `jam_buka_${outlet}`, `jam_tutup_${outlet}`]);
+  const set = await getSettings(["po_min_hari", "po_max_hari", ...kunciJam(outlet)]);
   const minHari = Number.isFinite(Number(set.po_min_hari)) && set.po_min_hari !== "" ? Number(set.po_min_hari) : 1;
   const maxHari = Number.isFinite(Number(set.po_max_hari)) && set.po_max_hari !== "" ? Number(set.po_max_hari) : 30;
   const hariIni = todayJakarta();
   if (tanggal < addDays(hariIni, minHari)) return fail(minHari <= 1 ? "Pre Order paling cepat untuk besok" : `Pre Order paling cepat ${minHari} hari lagi`);
   if (tanggal > addDays(hariIni, maxHari)) return fail(`Pre Order paling jauh ${maxHari} hari ke depan`);
 
-  const buka = menitDari(set[`jam_buka_${outlet}`]) ?? 10 * 60;
-  const tutup = menitDari(set[`jam_tutup_${outlet}`]) ?? 21 * 60;
+  // Jam buka-tutup sesuai hari tanggal ambil (Senin–Kamis / Jum'at–Minggu)
+  const jamHari = jamPadaTanggal(jadwalDari(set, outlet), tanggal);
+  const buka = menitDari(jamHari.buka) ?? 9 * 60;
+  const tutup = menitDari(jamHari.tutup) ?? 21 * 60;
   const menitAmbil = menitDari(jam)!;
-  if (menitAmbil < buka || menitAmbil > tutup) return fail("Jam ambil di luar jam buka outlet");
+  if (menitAmbil < buka || menitAmbil > tutup) {
+    return fail(`Jam ambil hari ${LABEL_HARI[kelompokHari(tanggal)]} antara ${jamHari.buka.slice(0, 5)} - ${jamHari.tutup.slice(0, 5)}`);
+  }
 
   const { data: libur } = await supabaseAdmin.from("LiburOutlet")
     .select("alasan").eq("outlet", outlet).lte("tanggal_mulai", tanggal).gte("tanggal_selesai", tanggal).limit(1);

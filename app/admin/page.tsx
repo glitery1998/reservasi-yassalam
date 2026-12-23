@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { supabase } from "../supabase";
 import type { Session } from "@supabase/supabase-js";
+import { JADWAL_AWAL, LABEL_HARI, jadwalDari, kunciJam, type JadwalOutlet } from "../jamOperasional";
 
 type Reservation = {
   Id: number; created_at: string; nama_tamu: string; no_whatsapp: string;
@@ -735,10 +736,10 @@ function validatePasswordStrength(password: string): string | null {
   const [thresholdLama, setThresholdLama] = useState("2");
   const [thresholdNoShow, setThresholdNoShow] = useState("1");
   const [savingThreshold, setSavingThreshold] = useState(false);
-  const [jamBukaSolo, setJamBukaSolo] = useState("10:00");
-  const [jamTutupSolo, setJamTutupSolo] = useState("22:00");
-  const [jamBukaJogja, setJamBukaJogja] = useState("10:00");
-  const [jamTutupJogja, setJamTutupJogja] = useState("22:00");
+  // Jam operasional per outlet: Senin–Kamis & Jum'at–Minggu (lihat jamOperasional.ts)
+  const [jadwalJam, setJadwalJam] = useState<Record<"solo" | "jogja", JadwalOutlet>>({ solo: JADWAL_AWAL, jogja: JADWAL_AWAL });
+  const ubahJam = (ov: "solo" | "jogja", hari: keyof JadwalOutlet, bagian: "buka" | "tutup", nilai: string) =>
+    setJadwalJam((p) => ({ ...p, [ov]: { ...p[ov], [hari]: { ...p[ov][hari], [bagian]: nilai } } }));
   const [savingJamOperasional, setSavingJamOperasional] = useState(false);
   const [notifWaSolo, setNotifWaSolo] = useState("");
   const [notifWaJogja, setNotifWaJogja] = useState("");
@@ -1253,7 +1254,7 @@ const [pelangganQuery, setPelangganQuery] = useState("");
   }, []);
 
   const fetchCutoffSetting = useCallback(async () => {
-    const keys = ["menu_cutoff_hours", "booking_hold_minutes", "booking_min_hours", "booking_max_days", "threshold_pelanggan_lama", "threshold_no_show", "jam_buka_solo", "jam_tutup_solo", "jam_buka_jogja", "jam_tutup_jogja", "admin_notif_wa_solo", "admin_notif_wa_jogja",
+    const keys = ["menu_cutoff_hours", "booking_hold_minutes", "booking_min_hours", "booking_max_days", "threshold_pelanggan_lama", "threshold_no_show", ...kunciJam("solo"), ...kunciJam("jogja"), "admin_notif_wa_solo", "admin_notif_wa_jogja",
       "rekening_bank_solo", "rekening_nomor_solo", "rekening_nama_solo", "rekening_bank_jogja", "rekening_nomor_jogja", "rekening_nama_jogja"];
     const { data } = await supabase.from("AppSettings").select("key, value").in("key", keys);
     const map = Object.fromEntries((data || []).map((d: { key: string; value: string }) => [d.key, d.value]));
@@ -1264,10 +1265,7 @@ const [pelangganQuery, setPelangganQuery] = useState("");
     if (map.booking_max_days) setMaxBookingDays(map.booking_max_days);
     if (map.threshold_pelanggan_lama) setThresholdLama(map.threshold_pelanggan_lama);
     if (map.threshold_no_show) setThresholdNoShow(map.threshold_no_show);
-    if (map.jam_buka_solo) setJamBukaSolo(map.jam_buka_solo);
-    if (map.jam_tutup_solo) setJamTutupSolo(map.jam_tutup_solo);
-    if (map.jam_buka_jogja) setJamBukaJogja(map.jam_buka_jogja);
-    if (map.jam_tutup_jogja) setJamTutupJogja(map.jam_tutup_jogja);
+    setJadwalJam({ solo: jadwalDari(map, "solo"), jogja: jadwalDari(map, "jogja") });
     if (map.admin_notif_wa_solo) setNotifWaSolo(map.admin_notif_wa_solo);
     if (map.admin_notif_wa_jogja) setNotifWaJogja(map.admin_notif_wa_jogja);
   }, []);
@@ -1348,12 +1346,15 @@ const [pelangganQuery, setPelangganQuery] = useState("");
   }
   async function saveJamOperasional() {
     setSavingJamOperasional(true);
-    const { error } = await supabase.from("AppSettings").upsert([
-      { key: "jam_buka_solo", value: jamBukaSolo },
-      { key: "jam_tutup_solo", value: jamTutupSolo },
-      { key: "jam_buka_jogja", value: jamBukaJogja },
-      { key: "jam_tutup_jogja", value: jamTutupJogja },
-    ], { onConflict: "key" });
+    const { error } = await supabase.from("AppSettings").upsert(
+      (["solo", "jogja"] as const).flatMap((ov) => [
+        { key: `jam_buka_${ov}`, value: jadwalJam[ov].seninKamis.buka },
+        { key: `jam_tutup_${ov}`, value: jadwalJam[ov].seninKamis.tutup },
+        { key: `jam_buka_akhir_pekan_${ov}`, value: jadwalJam[ov].jumatMinggu.buka },
+        { key: `jam_tutup_akhir_pekan_${ov}`, value: jadwalJam[ov].jumatMinggu.tutup },
+      ]),
+      { onConflict: "key" }
+    );
     setSavingJamOperasional(false);
     if (error) { alert("Gagal simpan: " + error.message); return; }
     alert("Pengaturan disimpan.");
@@ -4443,23 +4444,21 @@ const [pelangganQuery, setPelangganQuery] = useState("");
 
             <div className="bg-white border-2 border-[#5C1420]/15 rounded-2xl p-5 mt-4">
               <p className="text-[#5C1420] text-xs font-bold tracking-wider uppercase mb-3 inline-flex items-center gap-1.5"><Icon name="clock" size={13} /> Jam Operasional Outlet</p>
+              <p className="text-xs text-[#9A8B7A] -mt-1 mb-3">Dipakai di halaman reservasi (tampilan jam & pilihan jam reservasi) dan jam ambil Pre Order, sesuai hari yang dipilih tamu.</p>
               <div className="grid sm:grid-cols-2 gap-4 mb-3">
-                {(isSuper || myOutlet === "solo") && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-[#3D2E1E] w-16">Solo</span>
-                    <input type="time" value={jamBukaSolo} onChange={(e) => setJamBukaSolo(e.target.value)} className="px-3 py-2 rounded-xl border-2 border-[#E5DDD4] bg-white text-sm text-[#3D2E1E] outline-none focus:border-[#5C1420]" />
-                    <span className="text-[#9A8B7A] text-sm">–</span>
-                    <input type="time" value={jamTutupSolo} onChange={(e) => setJamTutupSolo(e.target.value)} className="px-3 py-2 rounded-xl border-2 border-[#E5DDD4] bg-white text-sm text-[#3D2E1E] outline-none focus:border-[#5C1420]" />
+                {([["solo", "Solo"], ["jogja", "Yogyakarta"]] as const).filter(([ov]) => isSuper || myOutlet === ov).map(([ov, nama]) => (
+                  <div key={ov} className="rounded-xl bg-[#FAF6F1] p-3">
+                    <p className="text-sm font-bold text-[#3D2E1E] mb-2">{nama}</p>
+                    {(["seninKamis", "jumatMinggu"] as const).map((hari) => (
+                      <div key={hari} className="flex flex-wrap items-center gap-2 mt-1.5">
+                        <span className="text-xs text-[#6B5B4B] w-28">{LABEL_HARI[hari]}</span>
+                        <input type="time" aria-label={`${nama} ${LABEL_HARI[hari]} buka`} value={jadwalJam[ov][hari].buka} onChange={(e) => ubahJam(ov, hari, "buka", e.target.value)} className="px-3 py-2 rounded-xl border-2 border-[#E5DDD4] bg-white text-sm text-[#3D2E1E] outline-none focus:border-[#5C1420]" />
+                        <span className="text-[#9A8B7A] text-sm">–</span>
+                        <input type="time" aria-label={`${nama} ${LABEL_HARI[hari]} tutup`} value={jadwalJam[ov][hari].tutup} onChange={(e) => ubahJam(ov, hari, "tutup", e.target.value)} className="px-3 py-2 rounded-xl border-2 border-[#E5DDD4] bg-white text-sm text-[#3D2E1E] outline-none focus:border-[#5C1420]" />
+                      </div>
+                    ))}
                   </div>
-                )}
-                {(isSuper || myOutlet === "jogja") && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-[#3D2E1E] w-16">Yogyakarta</span>
-                    <input type="time" value={jamBukaJogja} onChange={(e) => setJamBukaJogja(e.target.value)} className="px-3 py-2 rounded-xl border-2 border-[#E5DDD4] bg-white text-sm text-[#3D2E1E] outline-none focus:border-[#5C1420]" />
-                    <span className="text-[#9A8B7A] text-sm">–</span>
-                    <input type="time" value={jamTutupJogja} onChange={(e) => setJamTutupJogja(e.target.value)} className="px-3 py-2 rounded-xl border-2 border-[#E5DDD4] bg-white text-sm text-[#3D2E1E] outline-none focus:border-[#5C1420]" />
-                  </div>
-                )}
+                ))}
               </div>
               <div className="flex justify-end">
                 <button onClick={saveJamOperasional} disabled={savingJamOperasional}

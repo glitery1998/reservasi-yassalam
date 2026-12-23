@@ -1,4 +1,5 @@
 import { supabase } from "../supabase";
+import { JADWAL_AWAL, akhirPekan, jadwalDari, kunciJam } from "../jamOperasional";
 
 // Data form Pre Order (menu + aturan jadwal) per outlet. Beranda mulai mengambilnya saat tombol Pre Order ditekan,
 // sambil pelanggan memilih outlet, sehingga halaman Pre Order bisa langsung tampil tanpa "Memuat menu…".
@@ -7,23 +8,33 @@ import { supabase } from "../supabase";
 export type Kategori = { Id: number; nama: string; urutan: number };
 export type Paket = { Id: number; nama_paket: string; deskripsi: string; harga: number; kategori_id: number | null; foto_url: string | null; urutan: number; punya_varian: boolean };
 export type Opsi = { Id: number; menu_id: number; nama: string; harga_tambahan: number; urutan: number };
-export type Aturan = { minHari: number; maxHari: number; buka: number; tutup: number; bank: string; nomor: string; namaRek: string };
+// buka/tutup (menit sejak 00:00) = Senin–Kamis, bukaAkhirPekan/tutupAkhirPekan = Jum'at–Minggu (lihat jamOperasional.ts)
+export type Aturan = { minHari: number; maxHari: number; buka: number; tutup: number; bukaAkhirPekan: number; tutupAkhirPekan: number; bank: string; nomor: string; namaRek: string };
 export type Libur = { tanggal_mulai: string; tanggal_selesai: string; alasan: string | null };
 export type DataPo = { kategori: Kategori[]; paket: Paket[]; varian: Opsi[]; addon: Opsi[]; aturan: Aturan; libur: Libur[] };
-
-export const ATURAN_AWAL: Aturan = { minHari: 1, maxHari: 30, buka: 600, tutup: 1260, bank: "", nomor: "", namaRek: "" };
-
-export function todayJakarta() {
-  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
-}
 
 export function menitDari(jam: string | undefined) {
   const m = /^(\d{1,2})[:.](\d{2})/.exec((jam || "").trim());
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 
+export const ATURAN_AWAL: Aturan = {
+  minHari: 1, maxHari: 30,
+  buka: menitDari(JADWAL_AWAL.seninKamis.buka)!, tutup: menitDari(JADWAL_AWAL.seninKamis.tutup)!,
+  bukaAkhirPekan: menitDari(JADWAL_AWAL.jumatMinggu.buka)!, tutupAkhirPekan: menitDari(JADWAL_AWAL.jumatMinggu.tutup)!,
+  bank: "", nomor: "", namaRek: "",
+};
+
+/** Jam buka-tutup (menit) untuk tanggal ambil tertentu */
+export const jamAmbilPada = (aturan: Aturan, tanggal: string) =>
+  tanggal && akhirPekan(tanggal) ? { buka: aturan.bukaAkhirPekan, tutup: aturan.tutupAkhirPekan } : { buka: aturan.buka, tutup: aturan.tutup };
+
+export function todayJakarta() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+}
+
 async function ambil(outlet: string): Promise<DataPo> {
-  const kunci = ["po_min_hari", "po_max_hari", `jam_buka_${outlet}`, `jam_tutup_${outlet}`, `rekening_bank_${outlet}`, `rekening_nomor_${outlet}`, `rekening_nama_${outlet}`];
+  const kunci = ["po_min_hari", "po_max_hari", ...kunciJam(outlet), `rekening_bank_${outlet}`, `rekening_nomor_${outlet}`, `rekening_nama_${outlet}`];
   const [kat, pk, set, lb, v, a] = await Promise.all([
     supabase.from("MenuKategori").select("Id, nama, urutan").eq("outlet", outlet).eq("aktif", true).order("urutan"),
     supabase.from("MenuPaket").select("Id, nama_paket, deskripsi, harga, kategori_id, foto_url, urutan, punya_varian").eq("outlet", outlet).eq("aktif", true).order("urutan"),
@@ -37,6 +48,7 @@ async function ambil(outlet: string): Promise<DataPo> {
 
   const s = Object.fromEntries(((set.data || []) as { key: string; value: string }[]).map((r) => [r.key, String(r.value ?? "")]));
   const angka = (x: string | undefined, d: number) => (x !== undefined && x !== "" && Number.isFinite(Number(x)) ? Number(x) : d);
+  const jadwal = jadwalDari(s, outlet);
   const paket = (pk.data || []) as Paket[];
   const ids = new Set(paket.map((p) => p.Id));
   return {
@@ -47,8 +59,10 @@ async function ambil(outlet: string): Promise<DataPo> {
     aturan: {
       minHari: angka(s.po_min_hari, ATURAN_AWAL.minHari),
       maxHari: angka(s.po_max_hari, ATURAN_AWAL.maxHari),
-      buka: menitDari(s[`jam_buka_${outlet}`]) ?? ATURAN_AWAL.buka,
-      tutup: menitDari(s[`jam_tutup_${outlet}`]) ?? ATURAN_AWAL.tutup,
+      buka: menitDari(jadwal.seninKamis.buka) ?? ATURAN_AWAL.buka,
+      tutup: menitDari(jadwal.seninKamis.tutup) ?? ATURAN_AWAL.tutup,
+      bukaAkhirPekan: menitDari(jadwal.jumatMinggu.buka) ?? ATURAN_AWAL.bukaAkhirPekan,
+      tutupAkhirPekan: menitDari(jadwal.jumatMinggu.tutup) ?? ATURAN_AWAL.tutupAkhirPekan,
       bank: s[`rekening_bank_${outlet}`] || "",
       nomor: s[`rekening_nomor_${outlet}`] || "",
       namaRek: s[`rekening_nama_${outlet}`] || "",

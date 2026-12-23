@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "./supabase";
 import { siapkanDataPo } from "./pre-order/dataPo";
+import { JADWAL_AWAL, LABEL_HARI, jadwalDari, jamPadaTanggal, jamTitik, kelompokHari, kunciJam, type JadwalOutlet } from "./jamOperasional";
 import dynamic from "next/dynamic";
 
 const MenuFlipbook = dynamic(() => import("./MenuFlipbook"), { ssr: false });
@@ -630,16 +631,13 @@ export default function Home() {
   const [holdMinutes, setHoldMinutes] = useState(15);
   const [minBookingHours, setMinBookingHours] = useState(2);
   const [maxBookingDays, setMaxBookingDays] = useState(30);
-  const [jamOperasional, setJamOperasional] = useState<Record<string, { buka: string; tutup: string }>>({
-    solo: { buka: "09:00", tutup: "21:00" },
-    jogja: { buka: "09:00", tutup: "21:00" },
-  });
+  const [jamOperasional, setJamOperasional] = useState<Record<string, JadwalOutlet>>({ solo: JADWAL_AWAL, jogja: JADWAL_AWAL });
   const [liburList, setLiburList] = useState<{ outlet: string; tanggal_mulai: string; tanggal_selesai: string; alasan: string | null }[]>([]);
 
   // Ambil semua pengaturan dari admin (jam operasional, kebijakan booking, jadwal libur) sekali saat halaman dibuka
   useEffect(() => {
     async function fetchSettingsAdmin() {
-      const keys = ["booking_hold_minutes", "booking_min_hours", "booking_max_days", "jam_buka_solo", "jam_tutup_solo", "jam_buka_jogja", "jam_tutup_jogja",
+      const keys = ["booking_hold_minutes", "booking_min_hours", "booking_max_days", ...kunciJam("solo"), ...kunciJam("jogja"),
         "rekening_bank_solo", "rekening_nomor_solo", "rekening_nama_solo", "rekening_bank_jogja", "rekening_nomor_jogja", "rekening_nama_jogja"];
       const { data } = await supabase.from("AppSettings").select("key, value").in("key", keys);
       const map = Object.fromEntries((data || []).map((d: { key: string; value: string }) => [d.key, d.value]));
@@ -647,10 +645,7 @@ export default function Home() {
       if (map.booking_hold_minutes) setHoldMinutes(Number(map.booking_hold_minutes));
       if (map.booking_min_hours) setMinBookingHours(Number(map.booking_min_hours));
       if (map.booking_max_days) setMaxBookingDays(Number(map.booking_max_days));
-      setJamOperasional({
-        solo: { buka: map.jam_buka_solo || "09:00", tutup: map.jam_tutup_solo || "21:00" },
-        jogja: { buka: map.jam_buka_jogja || "09:00", tutup: map.jam_tutup_jogja || "21:00" },
-      });
+      setJamOperasional({ solo: jadwalDari(map, "solo"), jogja: jadwalDari(map, "jogja") });
 
       const { data: liburData } = await supabase.from("LiburOutlet").select("outlet, tanggal_mulai, tanggal_selesai, alasan");
       setLiburList(liburData || []);
@@ -705,7 +700,8 @@ export default function Home() {
 
   const jamSelesai = hitungJamSelesai(jam);
   const today = new Date().toISOString().split("T")[0];
-  const jamAktif = jamOperasional[outlet] || { buka: "09:00", tutup: "21:00" };
+  // Jam buka-tutup sesuai hari tanggal kunjungan (Senin–Kamis / Jum'at–Minggu); sebelum tanggal dipilih memakai hari ini
+  const jamAktif = jamPadaTanggal(jamOperasional[outlet] || JADWAL_AWAL, tanggal || today);
   const maxDateStr = new Date(Date.now() + maxBookingDays * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
   const backToHome = useCallback(() => {
@@ -911,7 +907,7 @@ export default function Home() {
         const h = parseInt(jam.split(":")[0]);
         const jamBukaH = parseInt(jamAktif.buka.split(":")[0]);
         const jamTutupH = parseInt(jamAktif.tutup.split(":")[0]);
-        if (h < jamBukaH || h >= jamTutupH) errs.push(`Jam reservasi antara ${jamAktif.buka} - ${jamAktif.tutup}`);
+        if (h < jamBukaH || h >= jamTutupH) errs.push(`Jam reservasi hari ${LABEL_HARI[kelompokHari(tanggal || today)]} antara ${jamAktif.buka} - ${jamAktif.tutup}`);
       }
       if (tanggal && jam) {
         const waktuReservasi = new Date(`${tanggal}T${jam}:00`);
@@ -2115,9 +2111,37 @@ useEffect(() => {
             <h2 className="text-3xl font-bold text-white font-serif mt-2">Kunjungi Kami Setiap Hari</h2>
             <p className="text-[#C8973E]/40 mt-3">━━ ✦ ━━</p>
             <div className="mt-8 border border-[#C8973E]/25 rounded-2xl px-8 py-8 inline-flex flex-col items-center md:items-start gap-6 w-full md:w-auto">
-              <div className="text-center md:text-left"><p className="text-[#C8973E] text-xs tracking-[0.25em] uppercase font-semibold">Solo</p><p className="text-4xl font-bold text-white font-serif mt-3">{jamOperasional.solo.buka} – {jamOperasional.solo.tutup}</p></div>
-              <div className="w-16 h-[1px] bg-[#C8973E]/25" />
-              <div className="text-center md:text-left"><p className="text-[#C8973E] text-xs tracking-[0.25em] uppercase font-semibold">Yogyakarta</p><p className="text-4xl font-bold text-white font-serif mt-3">{jamOperasional.jogja.buka} – {jamOperasional.jogja.tutup}</p></div>
+              {(() => {
+                // Outlet yang jadwalnya sama digabung jadi satu ("Solo & Yogyakarta"); jadwal yang sama tiap hari ditulis "Setiap hari"
+                const grup: { label: string; jadwal: JadwalOutlet }[] = [];
+                for (const [ov, label] of [["solo", "Solo"], ["jogja", "Yogyakarta"]] as const) {
+                  const j = jamOperasional[ov];
+                  const sama = grup.find((g) => JSON.stringify(g.jadwal) === JSON.stringify(j));
+                  if (sama) sama.label += ` & ${label}`;
+                  else grup.push({ label, jadwal: j });
+                }
+                return grup.map((g, gi) => {
+                  const baris = JSON.stringify(g.jadwal.seninKamis) === JSON.stringify(g.jadwal.jumatMinggu)
+                    ? [{ hari: "Setiap hari", jam: g.jadwal.seninKamis }]
+                    : (["seninKamis", "jumatMinggu"] as const).map((k) => ({ hari: LABEL_HARI[k], jam: g.jadwal[k] }));
+                  return (
+                    <React.Fragment key={g.label}>
+                      {gi > 0 && <div className="w-16 h-[1px] bg-[#C8973E]/25" />}
+                      <div className="text-center md:text-left">
+                        <p className="text-[#C8973E] text-xs tracking-[0.25em] uppercase font-semibold">{g.label}</p>
+                        <div className="mt-4 space-y-4">
+                          {baris.map((b) => (
+                            <div key={b.hari}>
+                              <p className="text-gray-400 text-sm">{b.hari}</p>
+                              <p className="text-3xl sm:text-4xl font-bold text-white font-serif mt-1">{jamTitik(b.jam.buka)} – {jamTitik(b.jam.tutup)}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </React.Fragment>
+                  );
+                });
+              })()}
             </div>
             <div className="mt-6 border-t border-[#C8973E]/15 pt-6 flex flex-col items-center md:items-start gap-3">
               <a href="https://instagram.com/yassalamcatering" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2.5 text-sm text-[#C8973E] hover:text-[#D4A44A] font-semibold transition-colors">
@@ -2135,11 +2159,14 @@ useEffect(() => {
             <h2 className="text-3xl font-bold text-white font-serif mt-2 text-center md:text-left">Outlet Kami</h2>
             <p className="text-[#C8973E]/40 mt-3 text-center md:text-left">━━ ✦ ━━</p>
             <div className="grid gap-4 mt-8">
+              {/* Nomor CS per keperluan (dari pemilik, sama dengan catatan nota WA di _catatanWa.ts) */}
               {[
-                { city: "Solo", ov: "solo", address: "Jl. Kapten Mulyadi No. 193, Pasar Kliwon, Surakarta", mapsUrl: "https://maps.app.goo.gl/e5fgMNMXcPEnufUD8", wa: "6281222666068", waLabel: "0812-2266-6068", active: true },
-                { city: "Yogyakarta", ov: "jogja", address: "Jl. Timoho No. 56, Muja Muju, Umbulharjo, DIY", mapsUrl: "https://maps.app.goo.gl/dnZ9UeXykTtsodh49", wa: "6281222666030", waLabel: "0812-2266-6030", active: true },
-                { city: "Surabaya", ov: "surabaya", address: "Coming Soon", mapsUrl: "", wa: "", waLabel: "", active: false },
-                { city: "Semarang", ov: "semarang", address: "Coming Soon", mapsUrl: "", wa: "", waLabel: "", active: false },
+                { city: "Solo", ov: "solo", address: "Jl. Kapten Mulyadi No. 193, Pasar Kliwon, Surakarta", mapsUrl: "https://maps.app.goo.gl/e5fgMNMXcPEnufUD8", active: true,
+                  kontak: [{ label: "Reservasi", wa: "6281222666068", waLabel: "0812-2266-6068" }, { label: "Pre Order", wa: "62818597103", waLabel: "0818-597-103" }] },
+                { city: "Yogyakarta", ov: "jogja", address: "Jl. Timoho No. 56, Muja Muju, Umbulharjo, DIY", mapsUrl: "https://maps.app.goo.gl/dnZ9UeXykTtsodh49", active: true,
+                  kontak: [{ label: "Reservasi", wa: "6281222666030", waLabel: "0812-2266-6030" }, { label: "Pre Order", wa: "6281222666050", waLabel: "0812-2266-6050" }] },
+                { city: "Surabaya", ov: "surabaya", address: "Coming Soon", mapsUrl: "", active: false, kontak: [] },
+                { city: "Semarang", ov: "semarang", address: "Coming Soon", mapsUrl: "", active: false, kontak: [] },
               ].map((o) => (
                 <div key={o.city} className={`border rounded-2xl p-6 transition-all ${o.active ? "border-[#C8973E]/20 hover:border-[#C8973E]/40" : "border-[#C8973E]/10 opacity-60"}`}>
                   <h3 className="font-bold text-lg text-white font-serif">{o.city}</h3>
@@ -2153,10 +2180,12 @@ useEffect(() => {
                         </svg>
                         Lihat di Maps
                       </a>
-                      <a href={`https://wa.me/${o.wa}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-[#C8973E] mt-2 transition-colors">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm0 1.67c2.2 0 4.26.86 5.82 2.42a8.225 8.225 0 0 1 2.41 5.82c0 4.54-3.7 8.23-8.23 8.23-1.48 0-2.93-.39-4.19-1.15l-.3-.17-3.12.82.83-3.04-.2-.32a8.188 8.188 0 0 1-1.25-4.37c0-4.53 3.7-8.24 8.23-8.24zm-3.13 4.5c-.16 0-.42.06-.65.31-.22.25-.85.83-.85 2.02 0 1.19.87 2.34 1 2.5.13.16 1.66 2.65 4.1 3.6 2.03.8 2.44.64 2.88.6.44-.04 1.42-.58 1.62-1.14.2-.56.2-1.03.14-1.14-.06-.11-.23-.17-.48-.3-.25-.13-1.48-.73-1.71-.81-.23-.08-.4-.12-.56.12-.16.24-.64.81-.79.98-.14.16-.29.18-.54.06-.25-.13-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.24-.02-.38.11-.5.11-.11.25-.29.37-.44.12-.14.16-.24.24-.4.08-.16.04-.31-.02-.44-.06-.13-.55-1.36-.77-1.85-.2-.48-.4-.42-.56-.42h-.5z"/></svg>
-                        WA {o.waLabel}
+                      {o.kontak.map((k) => (
+                      <a key={k.label} href={`https://wa.me/${k.wa}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-[#C8973E] mt-2 transition-colors">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="shrink-0"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm0 1.67c2.2 0 4.26.86 5.82 2.42a8.225 8.225 0 0 1 2.41 5.82c0 4.54-3.7 8.23-8.23 8.23-1.48 0-2.93-.39-4.19-1.15l-.3-.17-3.12.82.83-3.04-.2-.32a8.188 8.188 0 0 1-1.25-4.37c0-4.53 3.7-8.24 8.23-8.24zm-3.13 4.5c-.16 0-.42.06-.65.31-.22.25-.85.83-.85 2.02 0 1.19.87 2.34 1 2.5.13.16 1.66 2.65 4.1 3.6 2.03.8 2.44.64 2.88.6.44-.04 1.42-.58 1.62-1.14.2-.56.2-1.03.14-1.14-.06-.11-.23-.17-.48-.3-.25-.13-1.48-.73-1.71-.81-.23-.08-.4-.12-.56.12-.16.24-.64.81-.79.98-.14.16-.29.18-.54.06-.25-.13-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.14-.24-.02-.38.11-.5.11-.11.25-.29.37-.44.12-.14.16-.24.24-.4.08-.16.04-.31-.02-.44-.06-.13-.55-1.36-.77-1.85-.2-.48-.4-.42-.56-.42h-.5z"/></svg>
+                        <span>{k.label} <span className="text-gray-300">{k.waLabel}</span></span>
                       </a>
+                      ))}
                       <button onClick={() => { setOutlet(o.ov); startReservation(); }}
                         className="mt-3 bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white px-6 py-2.5 rounded-xl font-semibold text-sm transition-all active:scale-[0.98] w-full">
                         Reservasi di {o.city}

@@ -2,7 +2,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
-import { ATURAN_AWAL, dataPoSiap, menitDari, siapkanDataPo, todayJakarta } from "./dataPo";
+import { ATURAN_AWAL, dataPoSiap, jamAmbilPada, menitDari, siapkanDataPo, todayJakarta } from "./dataPo";
 import type { DataPo, Kategori, Libur, Opsi, Paket } from "./dataPo";
 
 type Baris = { key: string; menuId: number; nama: string; varianId: number | null; varianNama: string | null; addonIds: number[]; addonNama: string[]; satuan: number; jumlah: number; catatan: string };
@@ -128,16 +128,19 @@ function PreOrderForm() {
   const tglMin = addDays(hariIni, aturan.minHari);
   const tglMax = addDays(hariIni, aturan.maxHari);
   const liburTerpilih = tanggal ? libur.find((l) => l.tanggal_mulai <= tanggal && l.tanggal_selesai >= tanggal) : undefined;
-  const jamBoleh = (j: string) => { const m = menitDari(j); return m !== null && m >= aturan.buka && m <= aturan.tutup; };
+  // Jam ambil mengikuti hari tanggal yang dipilih (Senin–Kamis / Jum'at–Minggu)
+  const jamBolehPada = (t: string, j: string) => { const m = menitDari(j); const b = jamAmbilPada(aturan, t); return m !== null && m >= b.buka && m <= b.tutup; };
+  const jamBoleh = (j: string) => jamBolehPada(tanggal, j);
+  const jamHari = jamAmbilPada(aturan, tanggal);
   const pilihanJamSaja = useMemo(() => {
     const out: string[] = [];
-    for (let h = Math.floor(aturan.buka / 60); h <= Math.floor(aturan.tutup / 60); h++) {
+    for (let h = Math.floor(jamHari.buka / 60); h <= Math.floor(jamHari.tutup / 60); h++) {
       const hh = String(h).padStart(2, "0");
       if (["00", "15", "30", "45"].some((m) => jamBoleh(`${hh}:${m}`))) out.push(hh);
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aturan.buka, aturan.tutup]);
+  }, [jamHari.buka, jamHari.tutup]);
   // Jam yang dipilih di luar jam buka (mis. menit 15 di jam tutup) digeser ke menit pertama yang boleh
   const gabungJam = (h: string, m: string) => {
     if (!h) return "";
@@ -292,7 +295,7 @@ function PreOrderForm() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="tgl" className={labelClass}>Tanggal</label>
-                <input id="tgl" type="date" min={tglMin} max={tglMax} value={tanggal} onChange={(e) => setTanggal(e.target.value)} className={inputClass} />
+                <input id="tgl" type="date" min={tglMin} max={tglMax} value={tanggal} onChange={(e) => { const t = e.target.value; setTanggal(t); if (jam && !jamBolehPada(t, jam)) setJam(""); }} className={inputClass} />
               </div>
               <div>
                 <label className={labelClass}>Jam</label>
