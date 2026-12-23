@@ -2,15 +2,19 @@
 import { forwardRef, useState, useRef, useEffect } from "react";
 import HTMLFlipBook from "react-pageflip";
 
-export const TOTAL_PAGES = 34;
+export const TOTAL_PAGES = 35;
+// Ganti setiap kali gambar halaman menu diperbarui. Nama berkas tetap sama (menu-01 ... menu-35), jadi tanpa penanda versi
+// ini peramban pengunjung lama bisa menampilkan campuran halaman lama dan baru sampai 1 hari (lihat next.config.ts).
+const VERSI_MENU = "2026-12-23";
 /** Gambar halaman menu, dipakai juga oleh /buku-menu */
 // WebP (sekitar 40% lebih kecil dari JPG aslinya; JPG tetap disimpan untuk gambar pratinjau link)
-export const halamanMenu = () => Array.from({ length: TOTAL_PAGES }, (_, i) => `/menu/menu-${String(i + 1).padStart(2, "0")}.webp`);
+export const halamanMenu = () =>
+  Array.from({ length: TOTAL_PAGES }, (_, i) => `/menu/menu-${String(i + 1).padStart(2, "0")}.webp?v=${VERSI_MENU}`);
 
 // Tiap halaman punya dua ukuran: 800 px (menu-XX-800.webp, ±90 KB) dan 1200 px (aslinya, ±250 KB). Peramban
 // memilih sendiri sesuai lebar tampil di layar (srcSet + sizes), jadi HP tidak perlu mengunduh versi besar.
 // Bila gambar halaman diganti, buat ulang versi 800 px-nya juga.
-export const srcSetHalaman = (src: string) => `${src.replace(/\.webp$/, "-800.webp")} 800w, ${src} 1200w`;
+export const srcSetHalaman = (src: string) => `${src.replace(/\.webp(?=\?|$)/, "-800.webp")} 800w, ${src} 1200w`;
 // Buku kecil di halaman awal (lebar halaman ±150–300 px): selalu cukup versi 800 px
 export const UKURAN_HALAMAN_KECIL = "260px";
 
@@ -174,16 +178,14 @@ export default function MenuFlipbook() {
         onFlip={(e: { data: number }) => { setHasInteracted(true); playPageFlip(); muatSekitar(pages, e.data); }}
         className="rounded-2xl overflow-hidden shadow-[0_2px_0_#e8dcc8,0_4px_0_#ddd0b8,0_6px_0_#d2c4a8,0_8px_20px_rgba(0,0,0,0.25)]"
       >
-        {/* Cover depan */}
-        <CoverPage type="front" />
-
-        {/* Halaman menu */}
-        {pages.map((img, i) => (
-          <Page key={img} image={img} pageNumber={i + 1} />
-        ))}
-
-        {/* Cover belakang */}
-        <CoverPage type="back" />
+        {/* Cover depan, halaman menu, lalu cover belakang hanya bila sampul depan + halaman menu ganjil: buku dua halaman
+            per bentangan, jadi jumlah lembar harus genap supaya bentangan terakhir tidak menyisakan sisi kosong (sama dengan
+            /buku-menu). Disusun sebagai satu daftar tanpa elemen kosong: react-pageflip error bila ada anak false/null. */}
+        {[
+          <CoverPage key="sampul-depan" type="front" />,
+          ...pages.map((img, i) => <Page key={img} image={img} pageNumber={i + 1} />),
+          ...((pages.length + 1) % 2 === 1 ? [<CoverPage key="sampul-belakang" type="back" />] : []),
+        ]}
       </HTMLFlipBook>
       {hasInteracted && (
         <div

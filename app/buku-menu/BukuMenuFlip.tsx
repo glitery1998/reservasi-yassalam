@@ -98,11 +98,13 @@ export default function BukuMenuFlip({ halaman }: { halaman: string[] }) {
         onChangeOrientation={(e: { data: string }) => setMendatar(e.data === 'landscape')}
         className="overflow-hidden rounded-xl shadow-[0_12px_40px_rgba(0,0,0,0.55)]"
       >
-        <CoverPage type="front" />
-        {halaman.map((img, i) => (
-          <Page key={img} image={img} pageNumber={i + 1} sizes={UKURAN_HALAMAN} />
-        ))}
-        {tutup && <CoverPage type="back" />}
+        {/* Disusun sebagai satu daftar tanpa elemen kosong: react-pageflip menyalin tiap anak (cloneElement) dan
+            error bila ada anak false/null, misalnya `{tutup && ...}` saat jumlah halaman ganjil */}
+        {[
+          <CoverPage key="sampul-depan" type="front" />,
+          ...halaman.map((img, i) => <Page key={img} image={img} pageNumber={i + 1} sizes={UKURAN_HALAMAN} />),
+          ...(tutup ? [<CoverPage key="sampul-belakang" type="back" />] : []),
+        ]}
       </HTMLFlipBook>
 
       <div className="mt-5 flex items-center gap-3">
