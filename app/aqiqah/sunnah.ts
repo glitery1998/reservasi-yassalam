@@ -98,8 +98,7 @@ export const AQIQAH_MIN_HARI = 3;
 export const kategoriAqiqah = (namaKategori: string) => /aqiqah|akikah|aqiqoh/i.test(namaKategori);
 
 /** Data anak yang dikirim halaman /aqiqah dan disimpan di kolom PreOrder.aqiqah */
-// tanggalPotong = tanggal penyembelihan (bukan tanggal ambil/antar); pesanan lama belum punya kolom ini
-export type DataAqiqah = { namaAnak: string; jenisKelamin: JenisKelamin; namaAyah: string; namaIbu: string; tanggalLahir: string; jamLahir: string; tanggalPotong?: string };
+export type DataAqiqah = { namaAnak: string; jenisKelamin: JenisKelamin; namaAyah: string; namaIbu: string; tanggalLahir: string; jamLahir: string };
 
 /** Penanda awal kolom catatan: tablet POS menampilkan catatan, jadi data anak langsung terbaca tanpa pembaruan aplikasi POS */
 export const PENANDA_AQIQAH = "[AQIQAH]";
@@ -110,8 +109,7 @@ export function ringkasanAqiqah(a: DataAqiqah, h: HitungAqiqah) {
   return (
     `${a.namaAnak} ${binBinti(a.jenisKelamin)} ${a.namaAyah} (${a.jenisKelamin === "L" ? "laki-laki" : "perempuan"}), ibu ${a.namaIbu}, ` +
     `lahir ${tanggalPanjang(a.tanggalLahir)} pukul ${a.jamLahir.replace(":", ".")}${h.setelahMaghrib ? " (setelah Maghrib)" : ""}, ` +
-    `hari ke-7: ${tanggalPanjang(h.hariKetujuh)}` +
-    (a.tanggalPotong ? `, disembelih: ${tanggalPanjang(a.tanggalPotong)}` : "")
+    `hari ke-7: ${tanggalPanjang(h.hariKetujuh)}`
   );
 }
 
