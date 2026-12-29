@@ -3,6 +3,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { ATURAN_AWAL, dataPoSiap, jamAmbilPada, menitDari, siapkanDataPo, todayJakarta } from "./dataPo";
+import { perkecilGambar } from "./perkecilGambar";
 import type { DataPo, Kategori, Libur, Opsi, Paket } from "./dataPo";
 
 type Baris = { key: string; menuId: number; nama: string; varianId: number | null; varianNama: string | null; addonIds: number[]; addonNama: string[]; satuan: number; jumlah: number; catatan: string };
@@ -21,25 +22,6 @@ const tglBagian = (iso: string) => {
   const d = new Date(iso + "T00:00:00Z");
   return { hari: HARI[d.getUTCDay()], tgl: d.getUTCDate(), bulan: BULAN[d.getUTCMonth()] };
 };
-
-/** Perkecil foto bukti transfer supaya di bawah 4 MB dan cepat terkirim lewat sinyal HP. */
-async function perkecilGambar(file: File): Promise<File> {
-  if (!file.type.startsWith("image/") || file.size < 900 * 1024) return file;
-  try {
-    const url = URL.createObjectURL(file);
-    const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new window.Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-    URL.revokeObjectURL(url);
-    const skala = Math.min(1, 1600 / Math.max(img.width, img.height));
-    const c = document.createElement("canvas");
-    c.width = Math.round(img.width * skala);
-    c.height = Math.round(img.height * skala);
-    c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
-    const blob = await new Promise<Blob | null>((res) => c.toBlob(res, "image/jpeg", 0.82));
-    return blob ? new File([blob], "bukti.jpg", { type: "image/jpeg" }) : file;
-  } catch {
-    return file;
-  }
-}
 
 function PreOrderForm() {
   const router = useRouter();
@@ -343,7 +325,7 @@ function PreOrderForm() {
             </div>
             <div>
               <label htmlFor="cat" className={labelClass}>Catatan <span className="text-[#B8A88A] normal-case tracking-normal font-normal">(opsional)</span></label>
-              <textarea id="cat" rows={2} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Contoh: untuk acara aqiqah, minta dikemas terpisah, dll." className={inputClass + " resize-none"} />
+              <textarea id="cat" rows={2} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Contoh: minta dikemas terpisah, dll." className={inputClass + " resize-none"} />
             </div>
           </div>
         </div>

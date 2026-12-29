@@ -2,10 +2,13 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Image from "next/image";
+import { PENANDA_AQIQAH, binBinti, catatanAqiqah, tanggalPanjang } from "../../aqiqah/sunnah";
+import type { DataAqiqah } from "../../aqiqah/sunnah";
 
 type Pesanan = {
   kode: string; outlet: string; nama: string; tanggal: string; jam: string; cara: string; alamat: string | null; catatan: string | null;
   subtotal: number; pajak: number; ongkir?: number; total: number; dp_amount: number; nama_pengirim: string; status: string; alasan_tolak: string | null; created_at: string;
+  jenis?: string; aqiqah?: (DataAqiqah & { hari_ketujuh?: string; setelah_maghrib?: boolean }) | null;
 };
 type Item = { nama: string; varian_nama: string | null; addon_nama: string[]; jumlah: number; subtotal: number; catatan: string | null };
 
@@ -48,13 +51,20 @@ export default function StatusPreOrderPage() {
   const st = STATUS[p.status] ?? STATUS.menunggu;
   const ongkir = p.cara === "antar" ? p.ongkir ?? 0 : 0;
   const sisa = Math.max(0, p.total + ongkir - p.dp_amount);
+  // Pesanan Aqiqah: baris pertama catatan berisi ringkasan data anak (ditulis server), sisanya catatan pelanggan
+  const aqiqah = p.jenis === "aqiqah" || catatanAqiqah(p.catatan);
+  const [barisAwal, ...barisLain] = (p.catatan ?? "").split("\n");
+  const ringkasanAnak = aqiqah && catatanAqiqah(p.catatan) ? barisAwal.slice(PENANDA_AQIQAH.length).trim() : "";
+  const catatanPelanggan = ringkasanAnak ? barisLain.join("\n").trim() : p.catatan;
+  const label = aqiqah ? "Aqiqah" : "Pre Order";
+  const a = p.aqiqah;
 
   return (
     <div className="min-h-screen bg-[#FDF6EC] pb-12">
       <div className="bg-[#1a0f07]">
         <div className="max-w-xl mx-auto px-4 py-5 flex items-center gap-3">
           <Image src="/logo.PNG" alt="Yassalam" width={40} height={40} />
-          <div><p className="font-serif text-[#C8973E] text-lg">Pre Order {p.kode}</p><p className="text-xs text-white/70">Yassalam {OUTLET_LABEL[p.outlet]}</p></div>
+          <div><p className="font-serif text-[#C8973E] text-lg">{label} {p.kode}</p><p className="text-xs text-white/70">Yassalam {OUTLET_LABEL[p.outlet]}</p></div>
         </div>
       </div>
       <div className="max-w-xl mx-auto px-4 mt-6 space-y-4">
@@ -63,6 +73,22 @@ export default function StatusPreOrderPage() {
           <p className="text-[#5C3D1A] mt-3 text-sm leading-relaxed">{st.teks}</p>
           {p.status === "ditolak" && p.alasan_tolak && <p className="text-sm text-[#9A2F25] mt-2">Alasan: {p.alasan_tolak}</p>}
         </div>
+
+        {aqiqah && (a?.namaAnak || ringkasanAnak) && (
+          <div className="bg-white border border-[#E8DCC8] rounded-2xl p-5 space-y-1 text-sm">
+            <p className="text-xs font-bold text-[#8B7355] uppercase tracking-wider">Aqiqah untuk</p>
+            {a?.namaAnak ? (
+              <>
+                <p className="text-[#5C3D1A] font-bold text-lg">{a.namaAnak} {binBinti(a.jenisKelamin)} {a.namaAyah}</p>
+                {a.namaIbu && <p className="text-[#8B7355]">Ibu: {a.namaIbu}</p>}
+                <p className="text-[#8B7355]">{a.jenisKelamin === "L" ? "Laki-laki" : "Perempuan"} · lahir {tanggalPanjang(a.tanggalLahir)}, {a.jamLahir.replace(":", ".")}{a.setelah_maghrib ? " (setelah Maghrib)" : ""}</p>
+                {a.hari_ketujuh && <p className="text-[#8B7355]">Hari ke-7: <span className="font-semibold text-[#5C3D1A]">{tanggalPanjang(a.hari_ketujuh)}</span></p>}
+              </>
+            ) : (
+              <p className="text-[#5C3D1A]">{ringkasanAnak}</p>
+            )}
+          </div>
+        )}
 
         <div className="bg-white border border-[#E8DCC8] rounded-2xl p-5 space-y-1 text-sm">
           <p className="text-xs font-bold text-[#8B7355] uppercase tracking-wider">{p.cara === "antar" ? "Diantar" : "Diambil di outlet"}</p>
@@ -83,7 +109,7 @@ export default function StatusPreOrderPage() {
               </div>
             ))}
           </div>
-          {p.catatan && <p className="text-xs text-[#8B7355] mt-3">Catatan: {p.catatan}</p>}
+          {catatanPelanggan && <p className="text-xs text-[#8B7355] mt-3">Catatan: {catatanPelanggan}</p>}
           <div className="border-t border-[#E8DCC8] mt-4 pt-3 space-y-1 text-sm">
             <div className="flex justify-between text-[#8B7355]"><span>Subtotal</span><span>{rp(p.subtotal)}</span></div>
             {p.pajak > 0 && <div className="flex justify-between text-[#8B7355]"><span>Pajak</span><span>{rp(p.pajak)}</span></div>}
@@ -94,7 +120,7 @@ export default function StatusPreOrderPage() {
           </div>
         </div>
 
-        <a href={`https://wa.me/${WA_OUTLET[p.outlet]}?text=${encodeURIComponent(`Halo Yassalam, saya ingin menanyakan Pre Order ${p.kode} atas nama ${p.nama}.`)}`} target="_blank" rel="noreferrer"
+        <a href={`https://wa.me/${WA_OUTLET[p.outlet]}?text=${encodeURIComponent(`Halo Yassalam, saya ingin menanyakan ${aqiqah ? "pesanan Aqiqah" : "Pre Order"} ${p.kode} atas nama ${p.nama}.`)}`} target="_blank" rel="noreferrer"
           className="flex items-center justify-center h-14 rounded-xl border-2 border-[#C8973E] text-[#A67B2E] font-bold">Hubungi admin lewat WhatsApp</a>
         <p className="text-xs text-center text-[#8B7355]">Simpan halaman ini untuk mengecek status pesanan Anda.</p>
       </div>

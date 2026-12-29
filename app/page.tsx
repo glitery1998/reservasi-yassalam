@@ -134,15 +134,17 @@ function WelcomeSplash({
 }) {
   const [pendingAction, setPendingAction] = useState<"reservasi" | "aqiqah" | "preorder" | null>(null);
   const router = useRouter();
-  // Halaman Pre Order (kedua outlet) disiapkan sejak beranda tampil, supaya pindahnya seketika tanpa memuat ulang website
+  // Halaman Pre Order & Aqiqah (kedua outlet) disiapkan sejak beranda tampil, supaya pindahnya seketika tanpa memuat ulang website
   useEffect(() => {
     router.prefetch("/pre-order?outlet=solo");
     router.prefetch("/pre-order?outlet=jogja");
+    router.prefetch("/aqiqah?outlet=solo");
+    router.prefetch("/aqiqah?outlet=jogja");
   }, [router]);
-  // Tombol Pre Order: menu & aturan kedua outlet mulai diambil selagi pelanggan memilih outlet,
-  // sehingga form Pre Order langsung tampil seperti form reservasi
-  function pilihPreOrder() {
-    setPendingAction("preorder");
+  // Tombol Pre Order / Aqiqah: menu & aturan kedua outlet mulai diambil selagi pelanggan memilih outlet,
+  // sehingga form langsung tampil seperti form reservasi (paket Aqiqah ikut di data yang sama)
+  function pilihPesanan(jenis: "preorder" | "aqiqah") {
+    setPendingAction(jenis);
     void siapkanDataPo("solo");
     void siapkanDataPo("jogja");
   }
@@ -152,11 +154,8 @@ function WelcomeSplash({
   }, [slideIndex, slides.length, setSlideIndex]);
 
   function handleOutletPicked(outletValue: string) {
-    const outletLabel = outletValue === "solo" ? "Solo" : "Yogyakarta";
-    // Order Aqiqah masuk ke CS Pre Order (pemilik, 22 Des 2026): Solo 0818-597-103, Yogyakarta 0812-2266-6050
-    const waNumber = outletValue === "solo" ? "62818597103" : "6281222666050";
     if (pendingAction === "reservasi") { onReservasi(outletValue); }
-    else if (pendingAction === "aqiqah") { window.open(`https://wa.me/${waNumber}?text=Halo%20Yassalam%2C%20saya%20ingin%20order%20Aqiqah%20untuk%20outlet%20${outletLabel}`, "_blank"); }
+    else if (pendingAction === "aqiqah") { void siapkanDataPo(outletValue); router.push(`/aqiqah?outlet=${outletValue}`); }
     else if (pendingAction === "preorder") { void siapkanDataPo(outletValue); router.push(`/pre-order?outlet=${outletValue}`); }
     setPendingAction(null);
   }
@@ -184,8 +183,8 @@ function WelcomeSplash({
             </p>
             <div className="mt-10 grid grid-cols-3 gap-3 sm:gap-4 animate-fadeInUp" style={{ animationDelay: "0.4s" }}>
               <button onClick={() => setPendingAction("reservasi")} className="py-4 px-2 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] hover:from-[#D4A44A] hover:to-[#B8892E] text-white font-bold text-sm sm:text-base transition-all active:scale-[0.98] shadow-xl shadow-[#C8973E]/20 tracking-wide">Reservasi</button>
-              <button onClick={() => setPendingAction("aqiqah")} className="py-4 px-2 rounded-xl border-2 border-[#C8973E] text-[#C8973E] font-bold text-sm sm:text-base hover:bg-[#C8973E] hover:text-white transition-all active:scale-[0.98] tracking-wide">Aqiqah</button>
-              <button onClick={pilihPreOrder} className="py-4 px-2 rounded-xl border-2 border-[#C8973E] text-[#C8973E] font-bold text-sm sm:text-base hover:bg-[#C8973E] hover:text-white transition-all active:scale-[0.98] tracking-wide">Pre Order</button>
+              <button onClick={() => pilihPesanan("aqiqah")} className="py-4 px-2 rounded-xl border-2 border-[#C8973E] text-[#C8973E] font-bold text-sm sm:text-base hover:bg-[#C8973E] hover:text-white transition-all active:scale-[0.98] tracking-wide">Aqiqah</button>
+              <button onClick={() => pilihPesanan("preorder")} className="py-4 px-2 rounded-xl border-2 border-[#C8973E] text-[#C8973E] font-bold text-sm sm:text-base hover:bg-[#C8973E] hover:text-white transition-all active:scale-[0.98] tracking-wide">Pre Order</button>
             </div>
           </>
         ) : (

@@ -16,9 +16,13 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ token: str
     const r = await supabaseAdmin.from("PreOrder").select(kolom).eq("token", token).maybeSingle();
     return { po: r.data as unknown as Baris | null, error: r.error };
   };
-  let { po, error } = await ambil(KOLOM + ", ongkir");
-  // Kolom ongkir belum ada (SQL 02 belum dijalankan)
-  if (error && /ongkir/i.test(error.message)) ({ po, error } = await ambil(KOLOM));
+  // Kolom tambahan dicoba bertahap: jenis & aqiqah (SQL 03) dan ongkir (SQL 02) mungkin belum dijalankan
+  let po: Baris | null = null;
+  for (const tambahan of [", ongkir, jenis, aqiqah", ", ongkir", ""]) {
+    const r = await ambil(KOLOM + tambahan);
+    po = r.po;
+    if (!r.error || !/ongkir|jenis|aqiqah/i.test(r.error.message)) break;
+  }
   if (!po) return NextResponse.json({ error: "Pesanan tidak ditemukan" }, { status: 404 });
 
   const { data: items } = await supabaseAdmin.from("PreOrderItem")

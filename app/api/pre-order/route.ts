@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { hapusBukti, simpanBukti } from "../_bukti";
 import { denganCatatan } from "../_catatanWa";
 import { LABEL_HARI, jadwalDari, jamPadaTanggal, kelompokHari, kunciJam } from "../../jamOperasional";
+import { AQIQAH_MIN_HARI, PENANDA_AQIQAH, binBinti, hitungHariKetujuh, kategoriAqiqah, ringkasanAqiqah, tanggalPanjang } from "../../aqiqah/sunnah";
+import type { DataAqiqah, HitungAqiqah } from "../../aqiqah/sunnah";
 import {
   OUTLET_LABEL, addDays, formatRupiah, formatTanggal, getSettings, kirimWa, menitDari,
   normalizeWhatsapp, supabaseAdmin, todayJakarta,
@@ -12,7 +14,7 @@ export const dynamic = "force-dynamic";
 const fail = (error: string, status = 400) => NextResponse.json({ success: false, error }, { status });
 
 type ItemIn = { menuId: number; varianId: number | null; addonIds: number[]; jumlah: number; catatan?: string };
-type Paket = { Id: number; nama_paket: string; harga: number; outlet: string; aktif: boolean; punya_varian: boolean; pos_id: string | null };
+type Paket = { Id: number; nama_paket: string; harga: number; outlet: string; aktif: boolean; punya_varian: boolean; pos_id: string | null; kategori_id: number | null };
 type Opsi = { Id: number; menu_id: number; nama: string; harga_tambahan: number; aktif: boolean; pos_id: string | null };
 
 const optionIdOf = (posId: string | null) => (posId ? posId.split(":").pop() ?? null : null);
@@ -21,6 +23,8 @@ const teks = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 /**
  * Simpan Pre Order dari website. Harga dan batas DP dihitung ulang di SERVER dari tabel menu. Pre-Order tanpa pajak (sama seperti di POS),
  * bukan dari angka yang dikirim browser.
+ * jenis "aqiqah" (halaman /aqiqah): hanya paket dari kategori Aqiqah, wajib data anak (nama, jenis kelamin, nama ayah, tanggal & jam lahir).
+ * Ringkasan data anak ditaruh di awal catatan supaya langsung terbaca di tablet POS.
  */
 export async function POST(req: NextRequest) {
   const form = await req.formData().catch(() => null);
@@ -45,6 +49,7 @@ export async function POST(req: NextRequest) {
   const namaPengirim = teks(body.namaPengirim, 100);
   const dpAmount = Math.round(Number(body.dpAmount));
   const itemsIn = Array.isArray(body.items) ? (body.items as ItemIn[]) : [];
+  const jenis = body.jenis === "aqiqah" ? "aqiqah" : "po";
 
   if (outlet !== "solo" && outlet !== "jogja") return fail("Outlet tidak valid");
   if (nama.length < 2) return fail("Nama pemesan wajib diisi");
@@ -57,13 +62,38 @@ export async function POST(req: NextRequest) {
   if (itemsIn.length === 0) return fail("Pilih minimal satu menu");
   if (itemsIn.length > 60) return fail("Terlalu banyak baris pesanan");
 
+  /* ---- Data anak (Aqiqah) ---- */
+  let aqiqah: DataAqiqah | null = null;
+  let hitung: HitungAqiqah | null = null;
+  if (jenis === "aqiqah") {
+    const a = (body.aqiqah && typeof body.aqiqah === "object" ? body.aqiqah : {}) as Record<string, unknown>;
+    const jk = a.jenisKelamin === "L" || a.jenisKelamin === "P" ? a.jenisKelamin : null;
+    aqiqah = { namaAnak: teks(a.namaAnak, 80), jenisKelamin: jk ?? "L", namaAyah: teks(a.namaAyah, 80), namaIbu: teks(a.namaIbu, 80), tanggalLahir: String(a.tanggalLahir || ""), jamLahir: String(a.jamLahir || "") };
+    if (aqiqah.namaAnak.length < 2) return fail("Nama anak wajib diisi");
+    if (!jk) return fail("Pilih jenis kelamin anak");
+    if (aqiqah.namaAyah.length < 2) return fail("Nama ayah wajib diisi");
+    if (aqiqah.namaIbu.length < 2) return fail("Nama ibu wajib diisi");
+    if (!/^\d{2}:\d{2}$/.test(aqiqah.jamLahir)) return fail("Jam lahir wajib diisi");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(aqiqah.tanggalLahir) || aqiqah.tanggalLahir < "1940-01-01" || aqiqah.tanggalLahir > todayJakarta()) return fail("Tanggal lahir tidak valid");
+    hitung = hitungHariKetujuh(aqiqah.tanggalLahir, aqiqah.jamLahir, outlet);
+    if (!hitung) return fail("Tanggal atau jam lahir tidak valid");
+  }
+
   /* ---- Aturan tanggal & jam ---- */
-  const set = await getSettings(["po_min_hari", "po_max_hari", ...kunciJam(outlet)]);
-  const minHari = Number.isFinite(Number(set.po_min_hari)) && set.po_min_hari !== "" ? Number(set.po_min_hari) : 1;
-  const maxHari = Number.isFinite(Number(set.po_max_hari)) && set.po_max_hari !== "" ? Number(set.po_max_hari) : 30;
+  const set = await getSettings(["po_min_hari", "po_max_hari", "aqiqah_min_hari", "aqiqah_max_hari", ...kunciJam(outlet)]);
+  const angka = (x: string | undefined, d: number) => (x !== undefined && x !== "" && Number.isFinite(Number(x)) ? Number(x) : d);
+  const poMin = angka(set.po_min_hari, 1);
+  const poMax = angka(set.po_max_hari, 30);
+  // Aqiqah punya batas sendiri: paling lambat H-3 (SOP, AppSettings aqiqah_min_hari); aqiqah_max_hari bila kosong ikut Pre Order
+  const minHari = jenis === "aqiqah" ? angka(set.aqiqah_min_hari, AQIQAH_MIN_HARI) : poMin;
+  const maxHari = jenis === "aqiqah" ? angka(set.aqiqah_max_hari, poMax) : poMax;
+  const label = jenis === "aqiqah" ? "Pesanan Aqiqah" : "Pre Order";
   const hariIni = todayJakarta();
-  if (tanggal < addDays(hariIni, minHari)) return fail(minHari <= 1 ? "Pre Order paling cepat untuk besok" : `Pre Order paling cepat ${minHari} hari lagi`);
-  if (tanggal > addDays(hariIni, maxHari)) return fail(`Pre Order paling jauh ${maxHari} hari ke depan`);
+  if (tanggal < addDays(hariIni, minHari)) {
+    if (jenis === "aqiqah") return fail(`Pesanan Aqiqah paling lambat H-${minHari} sebelum acara (paling cepat ${formatTanggal(addDays(hariIni, minHari))})`);
+    return fail(minHari <= 1 ? `${label} paling cepat untuk besok` : `${label} paling cepat ${minHari} hari lagi`);
+  }
+  if (tanggal > addDays(hariIni, maxHari)) return fail(`${label} paling jauh ${maxHari} hari ke depan`);
 
   // Jam buka-tutup sesuai hari tanggal ambil (Senin–Kamis / Jum'at–Minggu)
   const jamHari = jamPadaTanggal(jadwalDari(set, outlet), tanggal);
@@ -87,8 +117,12 @@ export async function POST(req: NextRequest) {
   /* ---- Harga dari database ---- */
   const menuIds = Array.from(new Set(itemsIn.map((i) => Number(i.menuId)).filter(Number.isInteger)));
   const { data: paketData } = await supabaseAdmin.from("MenuPaket")
-    .select("Id, nama_paket, harga, outlet, aktif, punya_varian, pos_id").in("Id", menuIds);
+    .select("Id, nama_paket, harga, outlet, aktif, punya_varian, pos_id, kategori_id").in("Id", menuIds);
   const paketMap = new Map(((paketData || []) as Paket[]).map((p) => [p.Id, p]));
+  // Paket kategori Aqiqah hanya lewat halaman Aqiqah (data anak wajib), dan halaman Aqiqah hanya berisi paket kategori Aqiqah
+  const katIds = Array.from(new Set(((paketData || []) as Paket[]).map((p) => p.kategori_id).filter((k): k is number => k !== null)));
+  const { data: katData } = katIds.length > 0 ? await supabaseAdmin.from("MenuKategori").select("Id, nama").in("Id", katIds) : { data: [] };
+  const idKatAqiqah = new Set(((katData || []) as { Id: number; nama: string }[]).filter((k) => kategoriAqiqah(k.nama)).map((k) => k.Id));
   const [{ data: varData }, { data: addData }] = await Promise.all([
     supabaseAdmin.from("MenuVarian").select("Id, menu_id, nama, harga_tambahan, aktif, pos_id").in("menu_id", menuIds),
     supabaseAdmin.from("MenuAddon").select("Id, menu_id, nama, harga_tambahan, aktif, pos_id").in("menu_id", menuIds),
@@ -100,6 +134,9 @@ export async function POST(req: NextRequest) {
   for (const it of itemsIn) {
     const p = paketMap.get(Number(it.menuId));
     if (!p || !p.aktif || p.outlet !== outlet) return fail("Ada menu yang sudah tidak tersedia. Muat ulang halaman lalu pilih lagi.");
+    const paketAqiqah = p.kategori_id !== null && idKatAqiqah.has(p.kategori_id);
+    if (jenis === "aqiqah" && !paketAqiqah) return fail(`${p.nama_paket} bukan paket Aqiqah. Muat ulang halaman lalu pilih lagi.`);
+    if (jenis === "po" && paketAqiqah) return fail(`${p.nama_paket} dipesan lewat menu Aqiqah di halaman utama.`);
     const jumlah = Math.round(Number(it.jumlah));
     if (!Number.isInteger(jumlah) || jumlah < 1 || jumlah > 500) return fail(`Jumlah ${p.nama_paket} tidak valid`);
 
@@ -149,10 +186,24 @@ export async function POST(req: NextRequest) {
   const buktiPath = hasil.path;
 
   /* ---- Simpan ---- */
-  const { data: po, error: poErr } = await supabaseAdmin.from("PreOrder").insert({
-    outlet, nama, no_whatsapp: noWhatsapp, tanggal, jam, cara, alamat: cara === "antar" ? alamat : null, catatan,
+  const ringkasan = aqiqah && hitung ? ringkasanAqiqah(aqiqah, hitung) : "";
+  const isi: Record<string, unknown> = {
+    outlet, nama, no_whatsapp: noWhatsapp, tanggal, jam, cara, alamat: cara === "antar" ? alamat : null,
+    catatan: ringkasan ? `${PENANDA_AQIQAH} ${ringkasan}${catatan ? `\n${catatan}` : ""}` : catatan,
     subtotal, pajak, total, dp_amount: dpAmount, nama_pengirim: namaPengirim, bukti_transfer: buktiPath,
-  }).select("Id, kode, token").single();
+  };
+  if (jenis === "aqiqah") {
+    isi.jenis = "aqiqah";
+    isi.aqiqah = { ...aqiqah, hari_ketujuh: hitung?.hariKetujuh, setelah_maghrib: hitung?.setelahMaghrib };
+  }
+  const simpan = () => supabaseAdmin.from("PreOrder").insert(isi).select("Id, kode, token").single();
+  let { data: po, error: poErr } = await simpan();
+  // Kolom jenis/aqiqah belum ada (SQL 03 belum dijalankan): data anak tetap tersimpan di catatan
+  if (poErr && jenis === "aqiqah" && /jenis|aqiqah/i.test(poErr.message)) {
+    delete isi.jenis;
+    delete isi.aqiqah;
+    ({ data: po, error: poErr } = await simpan());
+  }
   if (poErr || !po) {
     await hapusBukti(buktiPath);
     return fail("Gagal menyimpan pesanan. Silakan coba lagi.", 500);
@@ -169,15 +220,21 @@ export async function POST(req: NextRequest) {
   const linkStatus = `${asal}/pre-order/${po.token}`;
   const rincian = baris.map((b) => `• ${b.jumlah}× ${b.nama}${b.varian_nama ? ` (${b.varian_nama})` : ""}`).join("\n");
   const waktu = `${formatTanggal(tanggal)}, ${jam}`;
+  const anak = aqiqah && hitung
+    ? `Aqiqah: ${aqiqah.namaAnak} ${binBinti(aqiqah.jenisKelamin)} ${aqiqah.namaAyah} (${aqiqah.jenisKelamin === "L" ? "laki-laki" : "perempuan"})\n` +
+      `Ibu: ${aqiqah.namaIbu}\n` +
+      `Lahir: ${tanggalPanjang(aqiqah.tanggalLahir)}, ${aqiqah.jamLahir}${hitung.setelahMaghrib ? " (setelah Maghrib)" : ""}\n` +
+      `Hari ke-7: ${tanggalPanjang(hitung.hariKetujuh)}\n`
+    : "";
   const pesanPelanggan =
-    `Assalamu'alaikum ${nama},\n\nTerima kasih, Pre Order Anda di Yassalam ${OUTLET_LABEL[outlet]} sudah kami terima.\n\n` +
-    `No. pesanan: *${po.kode}*\n${cara === "antar" ? "Diantar" : "Diambil"}: ${waktu}\n${rincian}\n\n` +
+    `Assalamu'alaikum ${nama},\n\nTerima kasih, ${label} Anda di Yassalam ${OUTLET_LABEL[outlet]} sudah kami terima.\n\n` +
+    `No. pesanan: *${po.kode}*\n${anak}${cara === "antar" ? "Diantar" : "Diambil"}: ${waktu}\n${rincian}\n\n` +
     `Total: ${formatRupiah(total)}\nDP dibayar: ${formatRupiah(dpAmount)}\n\n` +
     `Status: *menunggu konfirmasi admin*. Kami kabari lagi setelah bukti transfer dicek.\n\nCek pesanan: ${linkStatus}`;
   const adminSet = await getSettings([`admin_notif_wa_${outlet}`]);
   const nomorAdmin = (adminSet[`admin_notif_wa_${outlet}`] || "").split(",").map((n) => n.trim()).filter(Boolean);
   const pesanAdmin =
-    `🔔 *Pre Order Online Baru* (${po.kode})\n\nNama: ${nama}\nOutlet: ${OUTLET_LABEL[outlet]}\n${cara === "antar" ? "Diantar" : "Diambil"}: ${waktu}\n${rincian}\n\n` +
+    `🔔 *${label} Online Baru* (${po.kode})\n\nNama: ${nama}\nOutlet: ${OUTLET_LABEL[outlet]}\n${anak}${cara === "antar" ? "Diantar" : "Diambil"}: ${waktu}\n${rincian}\n\n` +
     `Total: ${formatRupiah(total)}\nDP: ${formatRupiah(dpAmount)} (pengirim: ${namaPengirim})\n` +
     `No. WA: ${noWhatsapp}\n\nCek bukti transfer dan terima pesanan di tablet POS (menu PO Online).`;
   await Promise.all([

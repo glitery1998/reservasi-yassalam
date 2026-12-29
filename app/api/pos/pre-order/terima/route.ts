@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { OUTLET_LABEL, formatRupiah, formatTanggal, kirimWa, normalizeWhatsapp, posKeyValid, supabaseAdmin } from "../../../pre-order/_po";
 import { denganCatatan } from "../../../_catatanWa";
+import { catatanAqiqah } from "../../../../aqiqah/sunnah";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
 
   const isi: Record<string, unknown> = { status: "diterima", pos_order_id: posOrderId, pos_order_ref: posOrderRef || null, diproses_oleh: oleh, diproses_at: new Date().toISOString(), ongkir };
   const simpan = () => supabaseAdmin.from("PreOrder").update(isi).eq("Id", id).eq("status", "menunggu")
-    .select("kode, token, outlet, nama, no_whatsapp, tanggal, jam, cara, total, dp_amount").maybeSingle();
+    .select("kode, token, outlet, nama, no_whatsapp, tanggal, jam, cara, total, dp_amount, catatan").maybeSingle();
   let { data: po, error } = await simpan();
   // Kolom ongkir belum ada (SQL 02 belum dijalankan): tetap diterima, ongkir hanya masuk WA
   if (error && /ongkir/i.test(error.message)) {
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
 
   const sisa = Math.max(0, po.total + (po.cara === "antar" ? ongkir : 0) - po.dp_amount);
   const pesan =
-    `Assalamu'alaikum ${po.nama},\n\nAlhamdulillah, Pre Order *${po.kode}* di Yassalam ${OUTLET_LABEL[po.outlet]} sudah *dikonfirmasi* ✅\n\n` +
+    `Assalamu'alaikum ${po.nama},\n\nAlhamdulillah, ${catatanAqiqah(po.catatan) ? "Pesanan Aqiqah" : "Pre Order"} *${po.kode}* di Yassalam ${OUTLET_LABEL[po.outlet]} sudah *dikonfirmasi* ✅\n\n` +
     `${po.cara === "antar" ? "Diantar" : "Diambil"}: ${formatTanggal(po.tanggal)}, ${String(po.jam).slice(0, 5)}\n` +
     (po.cara === "antar" ? `Ongkos kirim: ${ongkir > 0 ? formatRupiah(ongkir) : "gratis"}\n` : "") +
     `DP diterima: ${formatRupiah(po.dp_amount)}\n` +

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { OUTLET_LABEL, kirimWa, normalizeWhatsapp, posKeyValid, supabaseAdmin } from "../../../pre-order/_po";
 import { denganCatatan } from "../../../_catatanWa";
+import { catatanAqiqah } from "../../../../aqiqah/sunnah";
 
 export const dynamic = "force-dynamic";
 
@@ -17,12 +18,12 @@ export async function POST(req: NextRequest) {
   const { data: po, error } = await supabaseAdmin.from("PreOrder")
     .update({ status: "ditolak", alasan_tolak: alasan, diproses_oleh: oleh, diproses_at: new Date().toISOString() })
     .eq("Id", id).eq("status", "menunggu")
-    .select("kode, token, outlet, nama, no_whatsapp").maybeSingle();
+    .select("kode, token, outlet, nama, no_whatsapp, catatan").maybeSingle();
   if (error) return NextResponse.json({ error: "Gagal menyimpan" }, { status: 500 });
   if (!po) return NextResponse.json({ error: "Pre Order ini sudah diproses atau tidak ditemukan" }, { status: 409 });
 
   const pesan =
-    `Assalamu'alaikum ${po.nama},\n\nMohon maaf, Pre Order *${po.kode}* di Yassalam ${OUTLET_LABEL[po.outlet]} *belum dapat kami proses*.\n\n` +
+    `Assalamu'alaikum ${po.nama},\n\nMohon maaf, ${catatanAqiqah(po.catatan) ? "Pesanan Aqiqah" : "Pre Order"} *${po.kode}* di Yassalam ${OUTLET_LABEL[po.outlet]} *belum dapat kami proses*.\n\n` +
     `Alasan: ${alasan}\n\nSilakan hubungi CS outlet melalui nomor di bawah untuk dibantu lebih lanjut, termasuk pengembalian DP bila sudah ditransfer.\n\n` +
     `Detail pesanan: ${req.nextUrl.origin}/pre-order/${po.token}`;
   await kirimWa(normalizeWhatsapp(po.no_whatsapp), denganCatatan(pesan, po.outlet, "po"));

@@ -1,0 +1,812 @@
+"use client";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Image from "next/image";
+import { ATURAN_AWAL, dataPoSiap, jamAmbilPada, menitDari, siapkanDataPo, todayJakarta } from "../pre-order/dataPo";
+import type { DataPo, Libur, Opsi, Paket } from "../pre-order/dataPo";
+import { perkecilGambar } from "../pre-order/perkecilGambar";
+import { AQIQAH_MIN_HARI, DALIL, binBinti, ekorPaket, hitungHariKetujuh, kambingSunnah, tambahHari, tanggalPanjang } from "./sunnah";
+import type { HitungAqiqah, JenisKelamin } from "./sunnah";
+
+// Pesan Aqiqah online: alurnya sama dengan Pre Order (data → paket → DP + bukti transfer), pesanan masuk ke tablet POS (PO Online)
+// dan WhatsApp CS Pre Order. Paket diambil dari kategori "Aqiqah" di backoffice POS (lihat dataPo.ts).
+
+type Baris = { key: string; menuId: number; nama: string; varianId: number | null; varianNama: string | null; addonIds: number[]; addonNama: string[]; satuan: number; jumlah: number; catatan: string; ekor: number };
+type Saran = { status: "tepat" | "lewat" | "dekat" | "libur" | "jauh"; tanggal: string | null };
+
+const OUTLET_LABEL: Record<string, string> = { solo: "Solo", jogja: "Yogyakarta" };
+// Nomor CS Pre Order per outlet (sama dengan app/api/_catatanWa.ts): pesanan Aqiqah ditangani CS Pre Order
+const WA_CS: Record<string, string> = { solo: "62818597103", jogja: "6281222666050" };
+const rp = (n: number) => "Rp " + Math.round(n).toLocaleString("id-ID");
+const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const tglPendek = (iso: string) => {
+  const d = new Date(iso + "T00:00:00Z");
+  return `${HARI[d.getUTCDay()]}, ${d.getUTCDate()} ${BULAN[d.getUTCMonth()]}`;
+};
+/** Jam sekarang di WIB ("14:05"), untuk menolak jam lahir yang belum terjadi */
+const jamSekarangJakarta = () => new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false });
+
+function AqiqahForm() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const outlet = params.get("outlet") === "jogja" ? "jogja" : params.get("outlet") === "solo" ? "solo" : null;
+
+  const [langkah, setLangkah] = useState<1 | 2 | 3 | 4>(1);
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [langkah]);
+  // Data yang sudah disiapkan beranda (saat tombol Aqiqah ditekan) langsung dipakai, tanpa "Memuat paket…"
+  const [awal] = useState(() => (outlet ? dataPoSiap(outlet) : null));
+  const [loading, setLoading] = useState(!awal);
+  const [gagal, setGagal] = useState(false);
+  const [percobaan, setPercobaan] = useState(0);
+  const [paket, setPaket] = useState<Paket[]>(awal?.aqiqah.paket ?? []);
+  const [varian, setVarian] = useState<Opsi[]>(awal?.varian ?? []);
+  const [addon, setAddon] = useState<Opsi[]>(awal?.addon ?? []);
+  const [aturan, setAturan] = useState(awal?.aturan ?? ATURAN_AWAL);
+  const [batasHari, setBatasHari] = useState({ min: awal?.aqiqah.minHari ?? AQIQAH_MIN_HARI, max: awal?.aqiqah.maxHari ?? ATURAN_AWAL.maxHari });
+  const [libur, setLibur] = useState<Libur[]>(awal?.libur ?? []);
+
+  // Data anak
+  const [namaAnak, setNamaAnak] = useState("");
+  const [jk, setJk] = useState<JenisKelamin | "">("");
+  const [namaAyah, setNamaAyah] = useState("");
+  const [namaIbu, setNamaIbu] = useState("");
+  const [tglLahir, setTglLahir] = useState("");
+  const [jamLahir, setJamLahir] = useState("");
+  const [lihatDalil, setLihatDalil] = useState(false);
+
+  // Jadwal
+  const [tanggal, setTanggal] = useState("");
+  const [jam, setJam] = useState("");
+  // Belum dipilih sampai pelanggan memilih sendiri di langkah Jadwal
+  const [cara, setCara] = useState<"ambil" | "antar" | "">("");
+  const [alamat, setAlamat] = useState("");
+
+  // Paket
+  const [keranjang, setKeranjang] = useState<Baris[]>([]);
+  const [pilih, setPilih] = useState<Paket | null>(null);
+  const [pilihVarian, setPilihVarian] = useState<number | null>(null);
+  const [pilihAddon, setPilihAddon] = useState<number[]>([]);
+  const [pilihJumlah, setPilihJumlah] = useState(1);
+  const [pilihCatatan, setPilihCatatan] = useState("");
+
+  // Pemesan & bayar
+  const [nama, setNama] = useState("");
+  const [wa, setWa] = useState("");
+  const [catatan, setCatatan] = useState("");
+  const [dpMode, setDpMode] = useState<"50" | "lunas" | "lain">("50");
+  const [dpLain, setDpLain] = useState("");
+  const [pengirim, setPengirim] = useState("");
+  const [bukti, setBukti] = useState<File | null>(null);
+  const [buktiUrl, setBuktiUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!bukti) return;
+    const u = URL.createObjectURL(bukti);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setBuktiUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [bukti]);
+  const [mengirim, setMengirim] = useState(false);
+  const [galat, setGalat] = useState("");
+  const [tersalin, setTersalin] = useState(false);
+
+  useEffect(() => {
+    if (!outlet) return;
+    let batal = false;
+    const pasang = (d: DataPo) => {
+      setAturan(d.aturan);
+      setBatasHari({ min: d.aqiqah.minHari, max: d.aqiqah.maxHari });
+      setLibur(d.libur);
+      setVarian(d.varian);
+      setAddon(d.addon);
+      setPaket(d.aqiqah.paket);
+      setGagal(false);
+      setLoading(false);
+    };
+    siapkanDataPo(outlet).then(
+      (d) => { if (!batal) pasang(d); },
+      () => { if (!batal) { setGagal(true); setLoading(false); } },
+    );
+    return () => { batal = true; };
+  }, [outlet, percobaan]);
+
+  const cobaLagi = () => {
+    setGagal(false);
+    setLoading(true);
+    setPercobaan((n) => n + 1);
+  };
+
+  const hariIni = todayJakarta();
+  const tglMin = tambahHari(hariIni, batasHari.min);
+  const tglMax = tambahHari(hariIni, batasHari.max);
+  const liburPada = (t: string) => libur.find((l) => l.tanggal_mulai <= t && l.tanggal_selesai >= t);
+  const liburTerpilih = tanggal ? liburPada(tanggal) : undefined;
+  const jamBolehPada = (t: string, j: string) => { const m = menitDari(j); const b = jamAmbilPada(aturan, t); return m !== null && m >= b.buka && m <= b.tutup; };
+  const jamBoleh = (j: string) => jamBolehPada(tanggal, j);
+  const jamHari = jamAmbilPada(aturan, tanggal);
+  const pilihanJamSaja = useMemo(() => {
+    const out: string[] = [];
+    for (let h = Math.floor(jamHari.buka / 60); h <= Math.floor(jamHari.tutup / 60); h++) {
+      const hh = String(h).padStart(2, "0");
+      if (["00", "15", "30", "45"].some((m) => jamBoleh(`${hh}:${m}`))) out.push(hh);
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jamHari.buka, jamHari.tutup]);
+  const gabungJam = (h: string, m: string) => {
+    if (!h) return "";
+    if (m && jamBoleh(`${h}:${m}`)) return `${h}:${m}`;
+    const ok = ["00", "15", "30", "45"].find((x) => jamBoleh(`${h}:${x}`));
+    return ok ? `${h}:${ok}` : "";
+  };
+
+  /* ---- Panduan sunnah ---- */
+  // Waktu lahir harus sudah terjadi (bukan besok, bukan jam yang belum lewat hari ini)
+  const lahirValid = (t: string, j: string) => !!t && !!j && t >= "1940-01-01" && (t < hariIni || (t === hariIni && j <= jamSekarangJakarta()));
+  const hitungLahir = (t: string, j: string) => (outlet && lahirValid(t, j) ? hitungHariKetujuh(t, j, outlet) : null);
+  const hitung = hitungLahir(tglLahir, jamLahir);
+  function saranDari(h: HitungAqiqah | null): Saran | null {
+    if (!h) return null;
+    const k = h.hariKetujuh;
+    if (k > tglMax) return { status: "jauh", tanggal: null };
+    if (k >= tglMin) return liburPada(k) ? { status: "libur", tanggal: null } : { status: "tepat", tanggal: k };
+    return { status: k < hariIni ? "lewat" : "dekat", tanggal: liburPada(tglMin) ? null : tglMin };
+  }
+  const saran = saranDari(hitung);
+  // Tanggal acara otomatis diisi hari ke-7 (atau tanggal terdekat yang bisa) setiap data lahir berubah; pelanggan tetap boleh menggantinya
+  function ubahLahir(t: string, j: string) {
+    setTglLahir(t);
+    setJamLahir(j);
+    const s = saranDari(hitungLahir(t, j));
+    if (s?.tanggal) {
+      setTanggal(s.tanggal);
+      if (jam && !jamBolehPada(s.tanggal, jam)) setJam("");
+    }
+  }
+  const rekomendasi = jk ? kambingSunnah(jk) : null;
+  const adaKambing = paket.some((p) => ekorPaket(p.nama_paket, p.deskripsi) > 0);
+  const totalEkor = keranjang.reduce((s, b) => s + b.ekor * b.jumlah, 0);
+
+  /* ---- Ringkasan & validasi ---- */
+  const subtotal = keranjang.reduce((s, b) => s + b.satuan * b.jumlah, 0);
+  const total = subtotal; // tanpa pajak, sama seperti Pre Order
+  const dpMin = Math.ceil(total / 2);
+  const dpLainAngka = Number(dpLain.replace(/[^0-9]/g, "")) || 0;
+  const dp = dpMode === "50" ? dpMin : dpMode === "lunas" ? total : dpLainAngka;
+  const jumlahItem = keranjang.reduce((s, b) => s + b.jumlah, 0);
+
+  const kurangAnak =
+    namaAnak.trim().length < 2 ? "nama anak" :
+    !jk ? "jenis kelamin anak" :
+    namaAyah.trim().length < 2 ? "nama ayah" :
+    namaIbu.trim().length < 2 ? "nama ibu" :
+    !tglLahir ? "tanggal lahir" :
+    !jamLahir ? "jam lahir" :
+    !hitung ? "waktu lahir (tidak boleh setelah saat ini)" : "";
+  const kurangJadwal =
+    !cara ? "cara terima pesanan" :
+    cara === "antar" && alamat.trim().length < 10 ? "alamat pengantaran" :
+    !tanggal || tanggal < tglMin || tanggal > tglMax || liburTerpilih ? "tanggal acara" :
+    !jam || !jamBoleh(jam) ? "jam acara" : "";
+
+  function bukaPilih(p: Paket) {
+    setPilih(p);
+    const vs = varian.filter((v) => v.menu_id === p.Id);
+    const v = vs[0] ?? null;
+    setPilihVarian(v?.Id ?? null);
+    setPilihAddon([]);
+    setPilihJumlah(jumlahSaran(p, v?.nama ?? null));
+    setPilihCatatan("");
+  }
+  // Jumlah awal: cukup untuk memenuhi sunnah (mis. paket 1 ekor untuk anak laki-laki → 2), dikurangi kambing yang sudah dipilih
+  function jumlahSaran(p: Paket, varianNama: string | null) {
+    const ekor = ekorPaket(p.nama_paket, p.deskripsi, varianNama);
+    const sisa = (rekomendasi ?? 0) - totalEkor;
+    return ekor > 0 && sisa > 0 ? Math.ceil(sisa / ekor) : 1;
+  }
+
+  function tambahKeKeranjang() {
+    if (!pilih) return;
+    const v = varian.find((x) => x.Id === pilihVarian) ?? null;
+    const adds = addon.filter((a) => pilihAddon.includes(a.Id));
+    const satuan = pilih.harga + (v?.harga_tambahan || 0) + adds.reduce((s, a) => s + a.harga_tambahan, 0);
+    const key = `${pilih.Id}|${v?.Id ?? ""}|${adds.map((a) => a.Id).sort().join(",")}|${pilihCatatan.trim()}`;
+    const ekor = ekorPaket(pilih.nama_paket, pilih.deskripsi, v?.nama);
+    setKeranjang((k) => {
+      const ada = k.find((b) => b.key === key);
+      if (ada) return k.map((b) => (b.key === key ? { ...b, jumlah: b.jumlah + pilihJumlah } : b));
+      return [...k, { key, menuId: pilih.Id, nama: pilih.nama_paket, varianId: v?.Id ?? null, varianNama: v?.nama ?? null, addonIds: adds.map((a) => a.Id), addonNama: adds.map((a) => a.nama), satuan, jumlah: pilihJumlah, catatan: pilihCatatan.trim(), ekor }];
+    });
+    setPilih(null);
+  }
+
+  const ubahJumlah = (key: string, d: number) =>
+    setKeranjang((k) => k.map((b) => (b.key === key ? { ...b, jumlah: b.jumlah + d } : b)).filter((b) => b.jumlah > 0));
+
+  async function salinNomor() {
+    try {
+      await navigator.clipboard.writeText(aturan.nomor.replace(/\s/g, ""));
+      setTersalin(true);
+      setTimeout(() => setTersalin(false), 2000);
+    } catch {
+      /* browser menolak akses clipboard: nomor tetap terlihat untuk disalin manual */
+    }
+  }
+
+  function keLangkah4() {
+    // Nama pemesan biasanya ayah si anak: diisi otomatis, tetap bisa diganti
+    if (!nama.trim()) setNama(namaAyah.trim());
+    setLangkah(4);
+  }
+
+  async function kirim() {
+    setGalat("");
+    if (kurangAnak) { setLangkah(1); return setGalat(`Lengkapi ${kurangAnak}.`); }
+    if (kurangJadwal) { setLangkah(2); return setGalat(`Lengkapi ${kurangJadwal}.`); }
+    if (nama.trim().length < 2) return setGalat("Isi nama pemesan.");
+    if (!/^[0-9]{10,15}$/.test(wa.replace(/[^0-9]/g, ""))) return setGalat("No. WhatsApp harus 10–15 digit angka.");
+    if (dp < dpMin) return setGalat(`DP minimal ${rp(dpMin)} (50% dari total).`);
+    if (dp > total) return setGalat("Nominal DP melebihi total pesanan.");
+    if (pengirim.trim().length < 2) return setGalat("Isi nama pengirim sesuai rekening yang dipakai transfer.");
+    if (!bukti) return setGalat("Unggah foto bukti transfer.");
+    setMengirim(true);
+    try {
+      const fd = new FormData();
+      fd.append("data", JSON.stringify({
+        jenis: "aqiqah",
+        aqiqah: { namaAnak: namaAnak.trim(), jenisKelamin: jk, namaAyah: namaAyah.trim(), namaIbu: namaIbu.trim(), tanggalLahir: tglLahir, jamLahir },
+        outlet, tanggal, jam, cara, alamat: cara === "antar" ? alamat.trim() : "", nama: nama.trim(), noWhatsapp: wa.replace(/[^0-9]/g, ""),
+        catatan: catatan.trim(), namaPengirim: pengirim.trim(), dpAmount: dp,
+        items: keranjang.map((b) => ({ menuId: b.menuId, varianId: b.varianId, addonIds: b.addonIds, jumlah: b.jumlah, catatan: b.catatan })),
+      }));
+      fd.append("file", await perkecilGambar(bukti));
+      const res = await fetch("/api/pre-order", { method: "POST", body: fd });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        setGalat(json?.error || "Pesanan gagal dikirim. Periksa sinyal lalu coba lagi.");
+        setMengirim(false);
+        return;
+      }
+      router.push(`/pre-order/${json.token}`);
+    } catch {
+      setGalat("Pesanan gagal dikirim karena koneksi terputus. Coba lagi.");
+      setMengirim(false);
+    }
+  }
+
+  if (!outlet) {
+    return (
+      <div className="min-h-screen bg-[#FDF6EC] flex items-center justify-center p-6 text-center">
+        <div>
+          <p className="text-[#5C3D1A] font-serif text-xl font-bold">Pilih outlet dulu</p>
+          <div className="mt-6 grid grid-cols-2 gap-3">
+            <button onClick={() => router.replace("/aqiqah?outlet=solo")} className="py-4 px-6 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold">Solo</button>
+            <button onClick={() => router.replace("/aqiqah?outlet=jogja")} className="py-4 px-6 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold">Yogyakarta</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const opsiVarian = pilih ? varian.filter((v) => v.menu_id === pilih.Id) : [];
+  const opsiAddon = pilih ? addon.filter((a) => a.menu_id === pilih.Id) : [];
+  const satuanPilih = pilih ? pilih.harga + (varian.find((v) => v.Id === pilihVarian)?.harga_tambahan || 0) + addon.filter((a) => pilihAddon.includes(a.Id)).reduce((s, a) => s + a.harga_tambahan, 0) : 0;
+  const inputClass = "w-full px-4 py-3.5 rounded-xl border-2 border-[#E8DCC8] focus:border-[#C8973E] bg-[#FEFCF8] outline-none text-[#5C3D1A] placeholder-[#C8B89A] transition-all text-[15px]";
+  const labelClass = "block text-xs font-bold text-[#C8973E] mb-2 tracking-[0.15em] uppercase";
+  const inputCls = "w-full rounded-xl border border-[#EADFCB] bg-white px-4 py-3 text-[#3D2810] text-base placeholder:text-[#B9A483] focus:outline-none focus:border-[#C8973E] focus:ring-1 focus:ring-[#C8973E]";
+  const tombolUtama = "flex-1 h-14 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold disabled:opacity-40 transition";
+  const kartu = "bg-white border border-[#C8973E]/12 rounded-3xl p-6 sm:p-8 shadow-lg shadow-[#C8973E]/5 space-y-5";
+  const punyaVarianHarga = (p: Paket) => varian.some((v) => v.menu_id === p.Id && v.harga_tambahan > 0);
+  const sebutanAnak = jk === "P" ? "perempuan" : "laki-laki";
+  const linkCs = (teks: string) => `https://wa.me/${WA_CS[outlet]}?text=${encodeURIComponent(teks)}`;
+  const namaLengkap = `${namaAnak.trim() || "Nama anak"} ${jk ? binBinti(jk) : "bin/binti"} ${namaAyah.trim() || "Nama ayah"}`;
+
+  // Status jumlah kambing dibanding sunnah (2 ekor untuk laki-laki, 1 ekor untuk perempuan)
+  const infoKambing = !rekomendasi || !adaKambing ? null
+    : totalEkor === 0 ? { ok: false, teks: `Belum ada kambing dipilih. Sunnah untuk anak ${sebutanAnak}: ${rekomendasi} ekor.` }
+    : totalEkor === rekomendasi ? { ok: true, teks: `${totalEkor} ekor kambing, sesuai sunnah untuk anak ${sebutanAnak}.` }
+    : totalEkor < rekomendasi ? { ok: false, teks: `${totalEkor} ekor dipilih. Sunnah untuk anak laki-laki 2 ekor; bila belum mampu, 1 ekor tetap sah menurut banyak ulama.` }
+    : { ok: true, teks: `${totalEkor} ekor dipilih (sunnah untuk anak ${sebutanAnak}: ${rekomendasi} ekor).` };
+
+  const kosong = !loading && !gagal && paket.length === 0;
+
+  return (
+    <div className="min-h-screen bg-[#FDF6EC] pb-32">
+      {/* Kepala */}
+      <div className="bg-[#1a0f07] text-white">
+        <div className="max-w-2xl mx-auto px-4 py-4 flex items-center gap-3">
+          <button onClick={() => (langkah === 1 ? router.push("/") : setLangkah((langkah - 1) as 1 | 2 | 3))} aria-label="Kembali" className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-lg">←</button>
+          <Image src="/logo.PNG" alt="Yassalam" width={36} height={36} />
+          <div className="flex-1 min-w-0">
+            <p className="font-serif text-[#C8973E] text-lg leading-tight">Aqiqah</p>
+            <p className="text-xs text-white/70">Yassalam {OUTLET_LABEL[outlet]}</p>
+          </div>
+        </div>
+        {!kosong && (
+          <div className="max-w-2xl mx-auto px-4 pb-4">
+            <div className="grid grid-cols-4 gap-1.5">
+              {["Data Anak", "Jadwal", "Paket", "Bayar"].map((t, i) => (
+                <div key={t}>
+                  <div className={`h-1 rounded-full ${langkah >= i + 1 ? "bg-[#C8973E]" : "bg-white/15"}`} />
+                  <p className={`mt-1.5 text-[11px] font-semibold ${langkah === i + 1 ? "text-[#E9C77E]" : "text-white/50"}`}>{t}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {gagal ? (
+        <div className="text-center py-16 px-6 animate-fadeInUp">
+          <p className="text-[#8B7355]">Paket gagal dimuat. Periksa sinyal internet Anda.</p>
+          <button onClick={cobaLagi} className="mt-4 h-12 px-6 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold">Coba lagi</button>
+        </div>
+      ) : loading ? (
+        <p className="text-center text-[#8B7355] py-16 animate-fadeInUp">Memuat paket Aqiqah…</p>
+      ) : kosong ? (
+        /* Belum ada paket Aqiqah di POS untuk outlet ini: arahkan ke CS */
+        <div className="max-w-2xl mx-auto px-4 mt-8 animate-langkah">
+          <div className={`${kartu} text-center`}>
+            <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Pesan Aqiqah lewat CS kami</h2>
+            <p className="text-[#8B7355] text-sm">Paket Aqiqah Yassalam {OUTLET_LABEL[outlet]} belum tersedia untuk dipesan online. CS kami siap membantu memilih paket dan menjadwalkan aqiqah putra-putri Anda.</p>
+            <a href={linkCs(`Halo Yassalam, saya ingin order Aqiqah untuk outlet ${OUTLET_LABEL[outlet]}.`)} target="_blank" rel="noreferrer"
+              className="flex items-center justify-center h-14 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold">Chat CS Aqiqah</a>
+            <button onClick={() => router.push("/")} className="text-sm font-semibold text-[#A67B2E]">← Kembali ke beranda</button>
+          </div>
+        </div>
+      ) : langkah === 1 ? (
+        /* ===== LANGKAH 1: DATA ANAK & SARAN SUNNAH ===== */
+        <div key="langkah-1" className="max-w-2xl mx-auto px-4 mt-6 space-y-5 animate-langkah">
+          <div className={kartu}>
+            <div>
+              <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Data Anak</h2>
+              <p className="text-[#8B7355] text-sm mt-1">Dari tanggal & jam lahir, sistem menghitung hari ke-7 dan jumlah kambing sesuai sunnah.</p>
+            </div>
+            <div>
+              <label htmlFor="anak" className={labelClass}>Nama Anak</label>
+              <input id="anak" type="text" value={namaAnak} onChange={(e) => setNamaAnak(e.target.value)} placeholder="Nama lengkap anak" className={inputClass} autoComplete="off" />
+            </div>
+            <div>
+              <label className={labelClass}>Jenis Kelamin</label>
+              <div className="grid grid-cols-2 gap-3">
+                {([["L", "Laki-laki"], ["P", "Perempuan"]] as const).map(([k, t]) => (
+                  <button key={k} onClick={() => setJk(k)} className={`py-3.5 rounded-xl font-bold border-2 transition-all text-[15px] ${jk === k ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-[#FEFCF8] border-[#E8DCC8] text-[#5C3D1A]"}`}>{t}</button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label htmlFor="ayah" className={labelClass}>Nama Ayah <span className="text-[#B8A88A] normal-case tracking-normal font-normal">({jk ? binBinti(jk) : "bin/binti"})</span></label>
+              <input id="ayah" type="text" value={namaAyah} onChange={(e) => setNamaAyah(e.target.value)} placeholder="Nama ayah kandung" className={inputClass} autoComplete="off" />
+              <p className="text-xs text-[#8B7355] mt-1.5">Ditulis: <span className="font-semibold text-[#5C3D1A]">{namaLengkap}</span></p>
+            </div>
+            <div>
+              <label htmlFor="ibu" className={labelClass}>Nama Ibu</label>
+              <input id="ibu" type="text" value={namaIbu} onChange={(e) => setNamaIbu(e.target.value)} placeholder="Nama ibu kandung" className={inputClass} autoComplete="off" />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="tgllahir" className={labelClass}>Tanggal Lahir</label>
+                <input id="tgllahir" type="date" max={hariIni} value={tglLahir} onChange={(e) => ubahLahir(e.target.value, jamLahir)} className={inputClass} />
+              </div>
+              <div>
+                <label htmlFor="jamlahir" className={labelClass}>Jam Lahir</label>
+                <input id="jamlahir" type="time" value={jamLahir} onChange={(e) => ubahLahir(tglLahir, e.target.value)} className={inputClass} />
+              </div>
+            </div>
+            {tglLahir && jamLahir && !hitung && <p className="text-sm text-[#A33A2F] font-semibold -mt-2">Waktu lahir tidak boleh setelah saat ini.</p>}
+
+            {/* Saran sunnah otomatis: ringkas, dalil dibuka lewat tombol */}
+            {(hitung || jk) && (
+              <div className="rounded-2xl bg-[#FDF6EC] border border-[#C8973E]/25 p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs font-bold text-[#C8973E] tracking-[0.15em] uppercase">Saran sunnah</p>
+                  <button onClick={() => setLihatDalil(true)} className="text-xs font-bold text-[#A67B2E] underline underline-offset-2">Lihat dalil</button>
+                </div>
+                <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                  <span className="text-[#8B7355]">Hari ke-7</span>
+                  {hitung ? <span className="font-bold text-[#5C3D1A]">{tanggalPanjang(hitung.hariKetujuh)}</span> : <span className="text-[#B8A88A]">isi tanggal & jam lahir</span>}
+                  <span className="text-[#8B7355]">Kambing</span>
+                  {rekomendasi ? <span className="font-bold text-[#5C3D1A]">{rekomendasi} ekor</span> : <span className="text-[#B8A88A]">pilih jenis kelamin</span>}
+                </div>
+                {hitung?.setelahMaghrib && <p className="text-xs text-[#8B7355] mt-2">Lahir setelah Maghrib (±{hitung.maghrib}), jadi dihitung mulai hari berikutnya.</p>}
+                {hitung?.dekatMaghrib && <p className="text-xs text-[#7A4A0A] mt-1">Jam lahir dekat waktu Maghrib, mohon cocokkan dengan jadwal sholat setempat.</p>}
+              </div>
+            )}
+          </div>
+
+          {galat && <p role="alert" className="text-sm font-semibold text-[#A33A2F] bg-[#FAEAE7] rounded-xl p-3">{galat}</p>}
+        </div>
+      ) : langkah === 2 ? (
+        /* ===== LANGKAH 2: JADWAL (pilih diambil/diantar dulu, lalu tanggal & jam) ===== */
+        <div key="langkah-2" className="max-w-2xl mx-auto px-4 mt-6 space-y-5 animate-langkah">
+          <div className={kartu}>
+            <div>
+              <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Jadwal Aqiqah</h2>
+              <p className="text-[#8B7355] text-sm mt-1">Pesanan Aqiqah paling lambat H-{batasHari.min} sebelum acara (paling cepat {tanggalPanjang(tglMin)}).</p>
+            </div>
+            <div>
+              <label className={labelClass}>Cara Terima Pesanan</label>
+              <div className="grid grid-cols-2 gap-3">
+                {(["ambil", "antar"] as const).map((c) => (
+                  <button key={c} onClick={() => setCara(c)} className={`py-3.5 rounded-xl font-bold border-2 transition-all text-[15px] ${cara === c ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-[#FEFCF8] border-[#E8DCC8] text-[#5C3D1A]"}`}>
+                    {c === "ambil" ? "Ambil di outlet" : "Diantar"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {cara === "antar" && (
+              <div>
+                <label htmlFor="alamat" className={labelClass}>Alamat Pengantaran</label>
+                <textarea id="alamat" rows={2} value={alamat} onChange={(e) => setAlamat(e.target.value)} placeholder="Nama jalan, nomor rumah, patokan" className={inputClass + " resize-none"} />
+                <p className="text-xs text-[#8B7355] mt-1.5">Ongkos kirim dikonfirmasi admin lewat WhatsApp.</p>
+              </div>
+            )}
+            {cara && (
+              <>
+              {saran && saran.status !== "tepat" && (
+                <div className="rounded-2xl bg-[#FBF0DA] border border-[#E9C77E] p-4 text-sm text-[#7A4A0A] leading-relaxed">
+                  {saran.status === "lewat" && <>Hari ke-7 ({tanggalPanjang(hitung!.hariKetujuh)}) sudah lewat. Aqiqah tetap boleh dilaksanakan setelahnya menurut banyak ulama, antara lain mazhab Syafi’i{saran.tanggal ? ", jadi tanggal terdekat sudah kami isikan." : "."}</>}
+                  {saran.status === "dekat" && <>Hari ke-7 jatuh pada {tanggalPanjang(hitung!.hariKetujuh)}, sedangkan pesanan Aqiqah paling lambat H-{batasHari.min} (paling cepat {tanggalPanjang(tglMin)}). Untuk tetap di hari ke-7, silakan <a href={linkCs(`Halo Yassalam, saya ingin order Aqiqah di outlet ${OUTLET_LABEL[outlet]} untuk hari ke-7 (${tanggalPanjang(hitung!.hariKetujuh)}).`)} target="_blank" rel="noreferrer" className="font-bold underline">hubungi CS kami</a>. Aqiqah setelah hari ke-7 tetap sah menurut banyak ulama.</>}
+                  {saran.status === "libur" && <>Outlet libur pada hari ke-7 ({tanggalPanjang(hitung!.hariKetujuh)}). Silakan pilih tanggal lain; aqiqah setelah hari ke-7 tetap sah menurut banyak ulama.</>}
+                  {saran.status === "jauh" && <>Hari ke-7 ({tanggalPanjang(hitung!.hariKetujuh)}) di luar batas pesan online. Silakan <a href={linkCs(`Halo Yassalam, saya ingin order Aqiqah di outlet ${OUTLET_LABEL[outlet]} untuk ${tanggalPanjang(hitung!.hariKetujuh)}.`)} target="_blank" rel="noreferrer" className="font-bold underline">hubungi CS kami</a>.</>}
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="tgl" className={labelClass}>Tanggal</label>
+                  <input id="tgl" type="date" min={tglMin} max={tglMax} value={tanggal} onChange={(e) => { const t = e.target.value; setTanggal(t); if (jam && !jamBolehPada(t, jam)) setJam(""); }} className={inputClass} />
+                  {hitung && tanggal && (
+                    tanggal === hitung.hariKetujuh
+                      ? <p className="text-xs text-[#1F6B40] font-semibold mt-1.5">✓ Tepat hari ke-7 sesuai sunnah</p>
+                      : <p className="text-xs text-[#8B7355] mt-1.5">Hari ke-7: {tanggalPanjang(hitung.hariKetujuh)}</p>
+                  )}
+                </div>
+                <div>
+                  <label className={labelClass}>Jam</label>
+                  <div className="flex gap-2">
+                    <select aria-label="Jam" value={jam.split(":")[0] || ""} onChange={(e) => setJam(gabungJam(e.target.value, jam.split(":")[1] || ""))} className={inputClass}>
+                      <option value="">Jam</option>
+                      {pilihanJamSaja.map((h) => (
+                        <option key={h} value={h}>{h}</option>
+                      ))}
+                    </select>
+                    <select aria-label="Menit" value={jam.split(":")[1] || ""} onChange={(e) => setJam(gabungJam(jam.split(":")[0] || pilihanJamSaja[0] || "", e.target.value))} className={inputClass}>
+                      <option value="">Mnt</option>
+                      {["00", "15", "30", "45"].map((m) => (
+                        <option key={m} value={m} disabled={!!jam.split(":")[0] && !jamBoleh(`${jam.split(":")[0]}:${m}`)}>{m}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+              {liburTerpilih && <p className="text-sm text-[#A33A2F] font-semibold -mt-2">Outlet libur di tanggal ini{liburTerpilih.alasan ? `: ${liburTerpilih.alasan}` : ""}. Pilih tanggal lain.</p>}
+              </>
+            )}
+          </div>
+          {galat && <p role="alert" className="text-sm font-semibold text-[#A33A2F] bg-[#FAEAE7] rounded-xl p-3">{galat}</p>}
+        </div>
+      ) : langkah === 3 ? (
+        /* ===== LANGKAH 3: PAKET ===== */
+        <div key="langkah-3" className="max-w-2xl mx-auto px-4 mt-6 space-y-4 animate-langkah">
+          <div>
+            <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Pilih Paket Aqiqah</h2>
+            <p className="text-[#8B7355] text-sm mt-1">Untuk {namaLengkap}.</p>
+          </div>
+          {infoKambing && (
+            <p className={`text-sm font-semibold rounded-xl p-3 ${infoKambing.ok ? "bg-[#E6F1EA] text-[#1F6B40]" : "bg-[#FBF0DA] text-[#7A4A0A]"}`}>{infoKambing.ok ? "✓ " : ""}{infoKambing.teks}</p>
+          )}
+          <div className="bg-white border border-[#EADFCB] rounded-2xl divide-y divide-[#F1E7D6] overflow-hidden">
+            {paket.map((p) => {
+              const diKeranjang = keranjang.filter((b) => b.menuId === p.Id).reduce((s, b) => s + b.jumlah, 0);
+              const ekor = ekorPaket(p.nama_paket, p.deskripsi);
+              const sesuai = !!rekomendasi && ekor > 0 && ekor === rekomendasi;
+              const kali = rekomendasi && ekor > 0 && ekor < rekomendasi && rekomendasi % ekor === 0 ? rekomendasi / ekor : 0;
+              return (
+                <button key={p.Id} onClick={() => bukaPilih(p)} className="w-full text-left p-3 flex gap-3 items-center hover:bg-[#FDF9F2] transition">
+                  <div className="relative w-[72px] h-[72px] rounded-xl bg-[#F6EBD8] overflow-hidden shrink-0 flex items-center justify-center">
+                    {p.foto_url ? <Image src={p.foto_url} alt="" fill sizes="72px" className="object-cover" /> : <svg viewBox="0 0 24 24" className="w-7 h-7 text-[#D9C29A]" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 13h16a8 8 0 0 1-16 0zM12 5v2M9 6l.5 1.5M15 6l-.5 1.5" /></svg>}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-[#3D2810] leading-snug">{p.nama_paket}</p>
+                    {p.deskripsi && <p className="text-xs text-[#8B7355] mt-0.5 line-clamp-2">{p.deskripsi}</p>}
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                      <span className="text-sm font-bold text-[#A67B2E]">{punyaVarianHarga(p) ? "mulai " : ""}{rp(p.harga)}</span>
+                      {sesuai && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#E6F1EA] text-[#1F6B40]">Sesuai sunnah</span>}
+                      {kali > 0 && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#FBF0DA] text-[#7A4A0A]">Pilih {kali}× untuk sunnah</span>}
+                    </div>
+                  </div>
+                  {diKeranjang > 0 ? (
+                    <span className="shrink-0 min-w-9 h-9 px-2 rounded-full bg-[#1a0f07] text-white text-sm font-bold flex items-center justify-center">{diKeranjang}</span>
+                  ) : (
+                    <span aria-hidden className="shrink-0 w-9 h-9 rounded-full border border-[#C8973E] text-[#A67B2E] text-xl leading-none flex items-center justify-center">+</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        /* ===== LANGKAH 4: PEMESAN & PEMBAYARAN ===== */
+        <div key="langkah-4" className="max-w-2xl mx-auto px-4 mt-6 space-y-7 animate-langkah">
+          <section>
+            <div className="flex items-end justify-between mb-3">
+              <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Pesanan Aqiqah</h2>
+              <button onClick={() => setLangkah(3)} className="text-sm font-semibold text-[#A67B2E]">+ Tambah paket</button>
+            </div>
+            <div className="bg-white border border-[#EADFCB] rounded-2xl">
+              <div className="px-4 py-3 border-b border-[#F1E7D6] text-sm">
+                <p className="font-bold text-[#3D2810]">{namaLengkap}</p>
+                <p className="text-xs text-[#8B7355] mt-0.5">{jk === "P" ? "Perempuan" : "Laki-laki"} · ibu {namaIbu.trim()} · lahir {tglLahir ? tanggalPanjang(tglLahir) : ""}, {jamLahir.replace(":", ".")}</p>
+              </div>
+              <div className="px-4 py-3 flex items-center gap-2 text-sm text-[#5C3D1A] border-b border-[#F1E7D6]">
+                <svg viewBox="0 0 24 24" className="w-4 h-4 text-[#A67B2E]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+                <span className="font-semibold">{tanggal ? tglPendek(tanggal) : ""} · {jam.replace(":", ".")}</span>
+                <span className="text-[#8B7355]">· {cara === "antar" ? "Diantar" : "Ambil sendiri"}</span>
+                {hitung && tanggal === hitung.hariKetujuh && <span className="ml-auto text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#E6F1EA] text-[#1F6B40]">Hari ke-7</span>}
+              </div>
+              <div className="divide-y divide-[#F1E7D6]">
+                {keranjang.map((b) => (
+                  <div key={b.key} className="px-4 py-3 flex gap-3 items-center">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-[#3D2810] text-sm">{b.nama}</p>
+                      {(b.varianNama || b.addonNama.length > 0 || b.catatan) && (
+                        <p className="text-xs text-[#8B7355] mt-0.5">{[b.varianNama, ...b.addonNama, b.catatan && `"${b.catatan}"`].filter(Boolean).join(" · ")}</p>
+                      )}
+                      <p className="text-sm text-[#A67B2E] font-bold mt-0.5">{rp(b.satuan * b.jumlah)}</p>
+                    </div>
+                    <div className="flex items-center rounded-full border border-[#EADFCB]">
+                      <button onClick={() => ubahJumlah(b.key, -1)} aria-label={`Kurangi ${b.nama}`} className="w-9 h-9 text-[#5C3D1A] text-lg">−</button>
+                      <span className="w-6 text-center font-bold text-sm text-[#3D2810]">{b.jumlah}</span>
+                      <button onClick={() => ubahJumlah(b.key, 1)} aria-label={`Tambah ${b.nama}`} className="w-9 h-9 text-[#5C3D1A] text-lg">+</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {infoKambing && <p className={`px-4 py-2.5 text-xs font-semibold border-t border-[#F1E7D6] ${infoKambing.ok ? "text-[#1F6B40]" : "text-[#7A4A0A]"}`}>{infoKambing.ok ? "✓ " : ""}{infoKambing.teks}</p>}
+              <div className="px-4 py-3 flex justify-between items-center border-t border-[#F1E7D6] bg-[#FDF9F2] rounded-b-2xl">
+                <span className="text-sm text-[#8B7355]">Total · {jumlahItem} item</span>
+                <span className="font-bold text-lg text-[#3D2810]">{rp(total)}</span>
+              </div>
+            </div>
+          </section>
+
+          <div className={kartu}>
+            <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Data Pemesan</h2>
+            <div>
+              <label htmlFor="nama" className={labelClass}>Nama Pemesan</label>
+              <input id="nama" type="text" value={nama} onChange={(e) => setNama(e.target.value)} placeholder="Masukkan nama Anda" className={inputClass} autoComplete="name" />
+            </div>
+            <div>
+              <label htmlFor="wa" className={labelClass}>No. WhatsApp</label>
+              <input id="wa" type="tel" inputMode="numeric" value={wa} onChange={(e) => setWa(e.target.value)} placeholder="081234567890" className={inputClass} autoComplete="tel" />
+            </div>
+            <div>
+              <label htmlFor="cat" className={labelClass}>Catatan <span className="text-[#B8A88A] normal-case tracking-normal font-normal">(opsional)</span></label>
+              <textarea id="cat" rows={2} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Contoh: masak tidak pedas, kemasan box untuk dibagikan, dll." className={inputClass + " resize-none"} />
+            </div>
+          </div>
+
+          <div className={kartu}>
+            <div>
+              <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Pembayaran Uang Muka</h2>
+              <p className="text-[#8B7355] text-sm mt-1">Minimal 50% dari total. Sisanya dibayar saat pesanan {cara === "antar" ? "diantar" : "diambil"}.</p>
+            </div>
+            <div>
+              <label className={labelClass}>Jumlah DP</label>
+              <div className="grid grid-cols-3 gap-2">
+                {([["50", "DP 50%"], ["lunas", "Lunas"], ["lain", "Nominal lain"]] as const).map(([k, t]) => (
+                  <button key={k} onClick={() => setDpMode(k)} className={`py-3 rounded-xl text-sm font-bold border-2 transition-all ${dpMode === k ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-[#FEFCF8] border-[#E8DCC8] text-[#5C3D1A]"}`}>{t}</button>
+                ))}
+              </div>
+              {dpMode === "lain" && (
+                <input id="dpl" inputMode="numeric" value={dpLain} onChange={(e) => setDpLain(e.target.value)} placeholder={`Minimal ${rp(dpMin)}`} aria-label="Nominal DP" className={`${inputClass} mt-3`} />
+              )}
+            </div>
+
+            <div className="bg-[#FDF6EC] border-2 border-[#C8973E]/20 rounded-2xl p-5">
+              <p className="text-xs font-bold text-[#C8973E] mb-3 tracking-[0.15em] uppercase">Transfer ke rekening berikut</p>
+              <div className="bg-white rounded-xl p-4 border border-[#E8DCC8] space-y-3">
+                <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                  <span className="text-[#8B7355]">Bank</span><span className="font-bold text-[#5C3D1A]">{aturan.bank}</span>
+                  <span className="text-[#8B7355]">Atas nama</span><span className="font-bold text-[#5C3D1A]">{aturan.namaRek}</span>
+                </div>
+                <div className="bg-[#FDF6EC] rounded-lg px-4 py-3 flex items-center justify-between">
+                  <span className="font-mono font-bold text-lg text-[#5C3D1A] tracking-wider">{aturan.nomor}</span>
+                  <button onClick={salinNomor} className="text-xs font-bold text-[#C8973E] bg-white border border-[#C8973E]/30 rounded-lg px-3 py-1.5 hover:bg-[#C8973E] hover:text-white transition-all">{tersalin ? "Tersalin ✓" : "Salin"}</button>
+                </div>
+                <div className="bg-[#FDF6EC] rounded-lg px-4 py-3 flex items-end justify-between">
+                  <div>
+                    <p className="text-xs text-[#8B7355]">Jumlah transfer</p>
+                    <p className="font-bold text-lg text-[#C8973E]">{rp(dp)}</p>
+                  </div>
+                  <p className="text-xs text-[#8B7355] text-right">Sisa saat {cara === "antar" ? "diantar" : "diambil"}<br /><span className="font-semibold text-[#5C3D1A]">{rp(Math.max(0, total - dp))}</span></p>
+                </div>
+              </div>
+
+              <div className="mt-4">
+                <label htmlFor="pengirim" className={labelClass}>Nama Rekening Pengirim <span className="text-red-500">*</span></label>
+                <input id="pengirim" value={pengirim} onChange={(e) => setPengirim(e.target.value)} placeholder="Nama di rekening pengirim" className={inputClass} />
+                <p className="text-xs text-[#8B7355] mt-1.5">Ditulis sesuai nama di rekening/m-banking pengirim, supaya admin mudah mencocokkan transfer.</p>
+              </div>
+
+              <div className="mt-4">
+                <p className="text-xs font-bold text-[#C8973E] mb-2 tracking-[0.15em] uppercase">Upload Bukti Transfer <span className="text-red-500">*</span></p>
+                <label htmlFor="bukti" className="block cursor-pointer bg-white border-2 border-dashed border-[#C8973E]/40 rounded-xl p-4 text-center hover:bg-[#FEFCF8] transition-all">
+                  {bukti && buktiUrl ? (
+                    <div className="flex items-center gap-3 text-left">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={buktiUrl} alt="" className="w-14 h-14 rounded-lg object-cover shrink-0" />
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#5C3D1A] text-sm">Bukti transfer terpilih</p>
+                        <p className="text-xs text-[#8B7355] truncate">{bukti.name} · ketuk untuk ganti</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="font-semibold text-[#5C3D1A] text-sm">Ketuk untuk memilih foto</p>
+                      <p className="text-xs text-[#8B7355] mt-0.5">Foto atau tangkapan layar m-banking</p>
+                    </>
+                  )}
+                  <input id="bukti" type="file" accept="image/*" onChange={(e) => setBukti(e.target.files?.[0] ?? null)} className="sr-only" />
+                </label>
+              </div>
+            </div>
+          </div>
+          {galat && <p role="alert" className="text-sm font-semibold text-[#A33A2F] bg-[#FAEAE7] rounded-xl p-3">{galat}</p>}
+        </div>
+      )}
+
+      {/* Tombol bawah */}
+      {!loading && !gagal && !kosong && (
+        <div className="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur border-t border-[#EADFCB] z-20">
+          <div className="max-w-2xl mx-auto px-4 py-3 flex items-center gap-3">
+            {langkah === 1 && (
+              <div className="min-w-0 max-w-[45%]">
+                {kurangAnak ? (
+                  <p className="text-xs text-[#8B7355] leading-snug">Lengkapi {kurangAnak}</p>
+                ) : hitung && (
+                  <>
+                    <p className="text-xs text-[#8B7355]">Hari ke-7</p>
+                    <p className="font-bold text-[#5C3D1A]">{tglPendek(hitung.hariKetujuh)}</p>
+                  </>
+                )}
+              </div>
+            )}
+            {langkah === 2 && (
+              <div className="min-w-0 max-w-[45%]">
+                {kurangJadwal ? (
+                  <p className="text-xs text-[#8B7355] leading-snug">Lengkapi {kurangJadwal}</p>
+                ) : (
+                  <>
+                    <p className="text-xs text-[#8B7355]">{tglPendek(tanggal)}</p>
+                    <p className="font-bold text-[#5C3D1A]">{jam.replace(":", ".")} · {cara === "ambil" ? "Ambil" : "Diantar"}</p>
+                  </>
+                )}
+              </div>
+            )}
+            {langkah === 3 && (
+              <div className="flex-1 min-w-0">
+                <p className="text-xs text-[#8B7355]">{jumlahItem > 0 ? `${jumlahItem} item${adaKambing ? ` · ${totalEkor} ekor` : ""}` : "Belum ada paket"}</p>
+                <p className="font-bold text-[#5C3D1A]">{rp(subtotal)}</p>
+              </div>
+            )}
+            {langkah === 4 && (
+              <div className="min-w-0">
+                <p className="text-xs text-[#8B7355]">Transfer</p>
+                <p className="font-bold text-[#5C3D1A]">{rp(dp)}</p>
+              </div>
+            )}
+            {langkah === 1 && <button disabled={!!kurangAnak} onClick={() => { setGalat(""); setLangkah(2); }} className={tombolUtama}>Lanjut</button>}
+            {langkah === 2 && <button disabled={!!kurangJadwal} onClick={() => { setGalat(""); setLangkah(3); }} className={tombolUtama}>Lanjut pilih paket</button>}
+            {langkah === 3 && <button disabled={keranjang.length === 0} onClick={keLangkah4} className={`${tombolUtama} max-w-[200px]`}>Lanjut</button>}
+            {langkah === 4 && <button disabled={mengirim || keranjang.length === 0} onClick={kirim} className={tombolUtama}>{mengirim ? "Mengirim…" : "Kirim Pesanan Aqiqah"}</button>}
+          </div>
+        </div>
+      )}
+
+      {/* Jendela dalil */}
+      {lihatDalil && (
+        <div className="fixed inset-0 z-30 bg-black/50 flex items-end sm:items-center justify-center" onClick={() => setLihatDalil(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Dalil aqiqah" className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl max-h-[85vh] overflow-y-auto p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-between items-center gap-3">
+              <p className="font-bold text-[#3D2810] text-lg">Dalil Aqiqah</p>
+              <button onClick={() => setLihatDalil(false)} aria-label="Tutup" className="shrink-0 w-9 h-9 rounded-full bg-[#F1E7D6] text-[#5C3D1A]">✕</button>
+            </div>
+            {DALIL.map((d) => (
+              <div key={d.sumber} className="rounded-2xl bg-[#FDF6EC] p-4 space-y-2">
+                <p className="text-xs font-bold text-[#C8973E] tracking-[0.15em] uppercase">{d.judul}</p>
+                <p dir="rtl" lang="ar" className="text-lg leading-loose text-right text-[#3D2810]">{d.arab}</p>
+                <p className="text-sm text-[#5C3D1A] leading-relaxed">“{d.arti}”</p>
+                <p className="text-xs text-[#8B7355]">{d.sumber} · <span className="font-bold text-[#1F6B40]">{d.derajat}</span></p>
+              </div>
+            ))}
+            <p className="text-xs text-[#8B7355] leading-relaxed">Hari lahir dihitung hari pertama, dan hari berganti saat Maghrib.</p>
+          </div>
+        </div>
+      )}
+
+      {/* Jendela pilih paket */}
+      {pilih && (
+        <div className="fixed inset-0 z-30 bg-black/50 flex items-end sm:items-center justify-center" onClick={() => setPilih(null)}>
+          <div role="dialog" aria-modal="true" aria-label={pilih.nama_paket} className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl max-h-[88vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            {pilih.foto_url && (
+              <div className="relative w-full h-44 overflow-hidden rounded-t-3xl">
+                <Image src={pilih.foto_url} alt="" fill sizes="(max-width: 640px) 100vw, 448px" className="object-cover" />
+              </div>
+            )}
+            <div className="p-5 space-y-5">
+              <div className="flex justify-between gap-3">
+                <div>
+                  <p className="font-bold text-[#3D2810] text-lg leading-snug">{pilih.nama_paket}</p>
+                  {pilih.deskripsi && <p className="text-sm text-[#8B7355] mt-1 whitespace-pre-line">{pilih.deskripsi}</p>}
+                </div>
+                <button onClick={() => setPilih(null)} aria-label="Tutup" className="shrink-0 w-9 h-9 rounded-full bg-[#F1E7D6] text-[#5C3D1A]">✕</button>
+              </div>
+              {opsiVarian.length > 0 && (
+                <div>
+                  <p className="text-sm font-bold text-[#5C3D1A] mb-2">Pilih varian</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {opsiVarian.map((v) => (
+                      <button key={v.Id} onClick={() => { setPilihVarian(v.Id); setPilihJumlah(jumlahSaran(pilih, v.nama)); }} className={`text-left rounded-xl border px-3 py-2.5 transition ${pilihVarian === v.Id ? "border-[#1a0f07] bg-[#1a0f07] text-white" : "border-[#EADFCB] text-[#3D2810]"}`}>
+                        <span className="block text-sm font-semibold leading-snug">{v.nama}</span>
+                        <span className={`block text-xs mt-0.5 ${pilihVarian === v.Id ? "text-[#E9C77E]" : "text-[#8B7355]"}`}>{rp(pilih.harga + v.harga_tambahan)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {opsiAddon.length > 0 && (
+                <div>
+                  <p className="text-sm font-bold text-[#5C3D1A] mb-2">Tambahan <span className="font-normal text-[#8B7355]">· opsional</span></p>
+                  <div className="space-y-2">
+                    {opsiAddon.map((a) => {
+                      const on = pilihAddon.includes(a.Id);
+                      return (
+                        <button key={a.Id} onClick={() => setPilihAddon((p) => (p.includes(a.Id) ? p.filter((x) => x !== a.Id) : [...p, a.Id]))} className={`w-full flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition ${on ? "border-[#C8973E] bg-[#FBF3E4]" : "border-[#EADFCB]"}`}>
+                          <span className="flex items-center gap-3">
+                            <span className={`w-5 h-5 rounded-md border flex items-center justify-center text-xs ${on ? "bg-[#C8973E] border-[#C8973E] text-white" : "border-[#D9C7A6]"}`}>{on ? "✓" : ""}</span>
+                            <span className="text-sm font-semibold text-[#3D2810]">{a.nama}</span>
+                          </span>
+                          <span className="text-xs text-[#8B7355]">{a.harga_tambahan > 0 ? `+${rp(a.harga_tambahan)}` : "Gratis"}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {(() => {
+                const ekor = ekorPaket(pilih.nama_paket, pilih.deskripsi, varian.find((v) => v.Id === pilihVarian)?.nama);
+                if (!rekomendasi || ekor === 0) return null;
+                const jadi = totalEkor + ekor * pilihJumlah;
+                return (
+                  <p className={`text-xs font-semibold rounded-xl px-3 py-2 ${jadi === rekomendasi ? "bg-[#E6F1EA] text-[#1F6B40]" : "bg-[#FBF0DA] text-[#7A4A0A]"}`}>
+                    {jadi === rekomendasi ? "✓ " : ""}Total jadi {jadi} ekor kambing · sunnah untuk anak {sebutanAnak}: {rekomendasi} ekor
+                  </p>
+                );
+              })()}
+              <input id="ccat" value={pilihCatatan} onChange={(e) => setPilihCatatan(e.target.value)} placeholder="Catatan paket (opsional)" aria-label="Catatan paket" className={inputCls} />
+              <div className="flex items-center gap-3">
+                <div className="flex items-center rounded-full border border-[#EADFCB]">
+                  <button onClick={() => setPilihJumlah((j) => Math.max(1, j - 1))} aria-label="Kurangi" className="w-11 h-12 text-[#5C3D1A] text-xl">−</button>
+                  <span className="w-8 text-center font-bold text-[#3D2810]">{pilihJumlah}</span>
+                  <button onClick={() => setPilihJumlah((j) => Math.min(500, j + 1))} aria-label="Tambah" className="w-11 h-12 text-[#5C3D1A] text-xl">+</button>
+                </div>
+                <button onClick={tambahKeKeranjang} className={tombolUtama}>Tambah · {rp(satuanPilih * pilihJumlah)}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function AqiqahPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#FDF6EC]" />}>
+      <AqiqahForm />
+    </Suspense>
+  );
+}
