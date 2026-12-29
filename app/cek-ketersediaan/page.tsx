@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 
-import { supabase } from "../supabase";
+import { supabasePublik as supabase } from "../supabase";
 
 type MejaInfo = { id: number; tipe: "tunggal" | "gabungan"; nama: string; foto_url: string | null };
 type HasilTanggal = { tanggal: string; tersedia: boolean; jumlahOpsi: number; daftarMeja: MejaInfo[]; libur: string | null };

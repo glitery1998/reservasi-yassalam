@@ -3,7 +3,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { supabase } from "./supabase";
+import { supabasePublik as supabase } from "./supabase";
 import { siapkanDataPo } from "./pre-order/dataPo";
 import { JADWAL_AWAL, LABEL_HARI, jadwalDari, jamPadaTanggal, jamTitik, kelompokHari, kunciJam, type JadwalOutlet } from "./jamOperasional";
 import dynamic from "next/dynamic";

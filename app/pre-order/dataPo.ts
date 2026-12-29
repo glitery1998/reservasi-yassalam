@@ -1,4 +1,4 @@
-import { supabase } from "../supabase";
+import { supabasePublik as supabase } from "../supabase";
 import { JADWAL_AWAL, akhirPekan, jadwalDari, kunciJam } from "../jamOperasional";
 import { AQIQAH_MIN_HARI, kategoriAqiqah } from "../aqiqah/sunnah";
 
