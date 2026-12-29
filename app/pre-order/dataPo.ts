@@ -9,7 +9,8 @@ import { AQIQAH_MIN_HARI, kategoriAqiqah } from "../aqiqah/sunnah";
 
 export type Kategori = { Id: number; nama: string; urutan: number };
 export type Paket = { Id: number; nama_paket: string; deskripsi: string; harga: number; kategori_id: number | null; foto_url: string | null; urutan: number; punya_varian: boolean };
-export type Opsi = { Id: number; menu_id: number; nama: string; harga_tambahan: number; urutan: number };
+// grup: null = varian utama; berisi nama grup = pilihan wajib tambahan (mis. "Variant Nasi Aqiqah"), wajib dipilih satu per grup
+export type Opsi = { Id: number; menu_id: number; nama: string; harga_tambahan: number; urutan: number; grup?: string | null };
 // buka/tutup (menit sejak 00:00) = Senin–Kamis, bukaAkhirPekan/tutupAkhirPekan = Jum'at–Minggu (lihat jamOperasional.ts)
 export type Aturan = { minHari: number; maxHari: number; buka: number; tutup: number; bukaAkhirPekan: number; tutupAkhirPekan: number; bank: string; nomor: string; namaRek: string };
 export type Libur = { tanggal_mulai: string; tanggal_selesai: string; alasan: string | null };
@@ -37,6 +38,33 @@ export function todayJakarta() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
 }
 
+/** Varian aktif; kolom grup belum ada (SQL 04 belum dijalankan): dibaca tanpa kolom itu */
+async function ambilVarian() {
+  const r = await supabase.from("MenuVarian").select("Id, menu_id, nama, harga_tambahan, urutan, grup").eq("aktif", true).order("urutan");
+  if (!r.error || !/grup/i.test(r.error.message)) return r;
+  return supabase.from("MenuVarian").select("Id, menu_id, nama, harga_tambahan, urutan").eq("aktif", true).order("urutan");
+}
+
+/** Pilihan satu menu: varian utama + grup pilihan wajib tambahan (urut seperti datang) */
+export function pilihanPaket(varian: Opsi[], menuId: number) {
+  const milik = varian.filter((v) => v.menu_id === menuId);
+  const grup: { nama: string; opsi: Opsi[] }[] = [];
+  for (const v of milik) {
+    if (!v.grup) continue;
+    const g = grup.find((x) => x.nama === v.grup);
+    if (g) g.opsi.push(v);
+    else grup.push({ nama: v.grup, opsi: [v] });
+  }
+  return { utama: milik.filter((v) => !v.grup), grup };
+}
+
+/** Harga termurah satu menu (harga dasar + pilihan wajib termurah), untuk label "mulai Rp …" */
+export function hargaMulai(p: Paket, varian: Opsi[]) {
+  const { utama, grup } = pilihanPaket(varian, p.Id);
+  const min = (o: Opsi[]) => (o.length > 0 ? Math.min(...o.map((x) => x.harga_tambahan)) : 0);
+  return p.harga + min(utama) + grup.reduce((s, g) => s + min(g.opsi), 0);
+}
+
 async function ambil(outlet: string): Promise<DataPo> {
   const kunci = ["po_min_hari", "po_max_hari", "aqiqah_min_hari", "aqiqah_max_hari", ...kunciJam(outlet), `rekening_bank_${outlet}`, `rekening_nomor_${outlet}`, `rekening_nama_${outlet}`];
   const [kat, pk, set, lb, v, a] = await Promise.all([
@@ -44,7 +72,7 @@ async function ambil(outlet: string): Promise<DataPo> {
     supabase.from("MenuPaket").select("Id, nama_paket, deskripsi, harga, kategori_id, foto_url, urutan, punya_varian").eq("outlet", outlet).eq("aktif", true).order("urutan"),
     supabase.from("AppSettings").select("key, value").in("key", kunci),
     supabase.from("LiburOutlet").select("tanggal_mulai, tanggal_selesai, alasan").eq("outlet", outlet).gte("tanggal_selesai", todayJakarta()),
-    supabase.from("MenuVarian").select("Id, menu_id, nama, harga_tambahan, urutan").eq("aktif", true).order("urutan"),
+    ambilVarian(),
     supabase.from("MenuAddon").select("Id, menu_id, nama, harga_tambahan, urutan").eq("aktif", true).order("urutan"),
   ]);
   // Menu wajib ada; pengaturan, libur, varian & add-on boleh kosong (sama seperti sebelumnya)

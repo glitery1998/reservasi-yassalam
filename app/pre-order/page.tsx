@@ -2,11 +2,11 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
-import { ATURAN_AWAL, dataPoSiap, jamAmbilPada, menitDari, siapkanDataPo, todayJakarta } from "./dataPo";
+import { ATURAN_AWAL, dataPoSiap, hargaMulai, jamAmbilPada, menitDari, pilihanPaket, siapkanDataPo, todayJakarta } from "./dataPo";
 import { perkecilGambar } from "./perkecilGambar";
 import type { DataPo, Kategori, Libur, Opsi, Paket } from "./dataPo";
 
-type Baris = { key: string; menuId: number; nama: string; varianId: number | null; varianNama: string | null; addonIds: number[]; addonNama: string[]; satuan: number; jumlah: number; catatan: string };
+type Baris = { key: string; menuId: number; nama: string; varianId: number | null; varianLainIds: number[]; varianNama: string | null; addonIds: number[]; addonNama: string[]; satuan: number; jumlah: number; catatan: string };
 
 const OUTLET_LABEL: Record<string, string> = { solo: "Solo", jogja: "Yogyakarta" };
 const rp = (n: number) => "Rp " + Math.round(n).toLocaleString("id-ID");
@@ -54,6 +54,8 @@ function PreOrderForm() {
   const [keranjang, setKeranjang] = useState<Baris[]>([]);
   const [pilih, setPilih] = useState<Paket | null>(null);
   const [pilihVarian, setPilihVarian] = useState<number | null>(null);
+  // Pilihan wajib tambahan per grup (mis. "Variant Nasi Aqiqah"): nama grup → Id pilihan
+  const [pilihLain, setPilihLain] = useState<Record<string, number>>({});
   const [pilihAddon, setPilihAddon] = useState<number[]>([]);
   const [pilihJumlah, setPilihJumlah] = useState(1);
   const [pilihCatatan, setPilihCatatan] = useState("");
@@ -143,8 +145,9 @@ function PreOrderForm() {
 
   function bukaPilih(p: Paket) {
     setPilih(p);
-    const vs = varian.filter((v) => v.menu_id === p.Id);
-    setPilihVarian(vs.length > 0 ? vs[0].Id : null);
+    const { utama, grup } = pilihanPaket(varian, p.Id);
+    setPilihVarian(utama.length > 0 ? utama[0].Id : null);
+    setPilihLain(Object.fromEntries(grup.map((g) => [g.nama, g.opsi[0].Id])));
     setPilihAddon([]);
     setPilihJumlah(1);
     setPilihCatatan("");
@@ -154,12 +157,13 @@ function PreOrderForm() {
     if (!pilih) return;
     const v = varian.find((x) => x.Id === pilihVarian) ?? null;
     const adds = addon.filter((a) => pilihAddon.includes(a.Id));
-    const satuan = pilih.harga + (v?.harga_tambahan || 0) + adds.reduce((s, a) => s + a.harga_tambahan, 0);
-    const key = `${pilih.Id}|${v?.Id ?? ""}|${adds.map((a) => a.Id).sort().join(",")}|${pilihCatatan.trim()}`;
+    const lain = pilihanPaket(varian, pilih.Id).grup.map((g) => g.opsi.find((o) => o.Id === pilihLain[g.nama]) ?? g.opsi[0]);
+    const satuan = pilih.harga + (v?.harga_tambahan || 0) + lain.reduce((s, o) => s + o.harga_tambahan, 0) + adds.reduce((s, a) => s + a.harga_tambahan, 0);
+    const key = `${pilih.Id}|${v?.Id ?? ""}|${lain.map((o) => o.Id).join(",")}|${adds.map((a) => a.Id).sort().join(",")}|${pilihCatatan.trim()}`;
     setKeranjang((k) => {
       const ada = k.find((b) => b.key === key);
       if (ada) return k.map((b) => (b.key === key ? { ...b, jumlah: b.jumlah + pilihJumlah } : b));
-      return [...k, { key, menuId: pilih.Id, nama: pilih.nama_paket, varianId: v?.Id ?? null, varianNama: v?.nama ?? null, addonIds: adds.map((a) => a.Id), addonNama: adds.map((a) => a.nama), satuan, jumlah: pilihJumlah, catatan: pilihCatatan.trim() }];
+      return [...k, { key, menuId: pilih.Id, nama: pilih.nama_paket, varianId: v?.Id ?? null, varianLainIds: lain.map((o) => o.Id), varianNama: [v?.nama, ...lain.map((o) => o.nama)].filter(Boolean).join(" · ") || null, addonIds: adds.map((a) => a.Id), addonNama: adds.map((a) => a.nama), satuan, jumlah: pilihJumlah, catatan: pilihCatatan.trim() }];
     });
     setPilih(null);
   }
@@ -191,7 +195,7 @@ function PreOrderForm() {
       fd.append("data", JSON.stringify({
         outlet, tanggal, jam, cara, alamat: cara === "antar" ? alamat.trim() : "", nama: nama.trim(), noWhatsapp: wa.replace(/[^0-9]/g, ""),
         catatan: catatan.trim(), namaPengirim: pengirim.trim(), dpAmount: dp,
-        items: keranjang.map((b) => ({ menuId: b.menuId, varianId: b.varianId, addonIds: b.addonIds, jumlah: b.jumlah, catatan: b.catatan })),
+        items: keranjang.map((b) => ({ menuId: b.menuId, varianId: b.varianId, varianLainIds: b.varianLainIds, addonIds: b.addonIds, jumlah: b.jumlah, catatan: b.catatan })),
       }));
       fd.append("file", await perkecilGambar(bukti));
       const res = await fetch("/api/pre-order", { method: "POST", body: fd });
@@ -222,9 +226,9 @@ function PreOrderForm() {
     );
   }
 
-  const opsiVarian = pilih ? varian.filter((v) => v.menu_id === pilih.Id) : [];
+  const { utama: opsiVarian, grup: grupLain } = pilih ? pilihanPaket(varian, pilih.Id) : { utama: [] as Opsi[], grup: [] as { nama: string; opsi: Opsi[] }[] };
   const opsiAddon = pilih ? addon.filter((a) => a.menu_id === pilih.Id) : [];
-  const satuanPilih = pilih ? pilih.harga + (varian.find((v) => v.Id === pilihVarian)?.harga_tambahan || 0) + addon.filter((a) => pilihAddon.includes(a.Id)).reduce((s, a) => s + a.harga_tambahan, 0) : 0;
+  const satuanPilih = pilih ? pilih.harga + (varian.find((v) => v.Id === pilihVarian)?.harga_tambahan || 0) + grupLain.reduce((s, g) => s + (g.opsi.find((o) => o.Id === pilihLain[g.nama])?.harga_tambahan || 0), 0) + addon.filter((a) => pilihAddon.includes(a.Id)).reduce((s, a) => s + a.harga_tambahan, 0) : 0;
   const inputClass = "w-full px-4 py-3.5 rounded-xl border-2 border-[#E8DCC8] focus:border-[#C8973E] bg-[#FEFCF8] outline-none text-[#5C3D1A] placeholder-[#C8B89A] transition-all text-[15px]";
   const labelClass = "block text-xs font-bold text-[#C8973E] mb-2 tracking-[0.15em] uppercase";
   const inputCls = "w-full rounded-xl border border-[#EADFCB] bg-white px-4 py-3 text-[#3D2810] text-base placeholder:text-[#B9A483] focus:outline-none focus:border-[#C8973E] focus:ring-1 focus:ring-[#C8973E]";
@@ -354,7 +358,7 @@ function PreOrderForm() {
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-[#3D2810] leading-snug">{p.nama_paket}</p>
                       {p.deskripsi && <p className="text-xs text-[#8B7355] mt-0.5 line-clamp-1">{p.deskripsi}</p>}
-                      <p className="text-sm font-bold text-[#A67B2E] mt-1">{punyaVarianHarga(p) ? "mulai " : ""}{rp(p.harga)}</p>
+                      <p className="text-sm font-bold text-[#A67B2E] mt-1">{punyaVarianHarga(p) ? "mulai " : ""}{rp(hargaMulai(p, varian))}</p>
                     </div>
                     {diKeranjang > 0 ? (
                       <span className="shrink-0 min-w-9 h-9 px-2 rounded-full bg-[#1a0f07] text-white text-sm font-bold flex items-center justify-center">{diKeranjang}</span>
@@ -536,6 +540,22 @@ function PreOrderForm() {
                   </div>
                 </div>
               )}
+              {grupLain.map((g) => (
+                <div key={g.nama}>
+                  <p className="text-sm font-bold text-[#5C3D1A] mb-2">{g.nama}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {g.opsi.map((o) => {
+                      const on = pilihLain[g.nama] === o.Id;
+                      return (
+                        <button key={o.Id} onClick={() => setPilihLain((x) => ({ ...x, [g.nama]: o.Id }))} className={`text-left rounded-xl border px-3 py-2.5 transition ${on ? "border-[#1a0f07] bg-[#1a0f07] text-white" : "border-[#EADFCB] text-[#3D2810]"}`}>
+                          <span className="block text-sm font-semibold leading-snug">{o.nama}</span>
+                          {o.harga_tambahan > 0 && <span className={`block text-xs mt-0.5 ${on ? "text-[#E9C77E]" : "text-[#8B7355]"}`}>+{rp(o.harga_tambahan)}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
               {opsiAddon.length > 0 && (
                 <div>
                   <p className="text-sm font-bold text-[#5C3D1A] mb-2">Tambahan <span className="font-normal text-[#8B7355]">· opsional</span></p>

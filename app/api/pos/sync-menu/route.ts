@@ -13,6 +13,8 @@ const supabaseAdmin = createClient(
 const OUTLET_KEYS = ["solo", "jogja"];
 
 type SyncOption = { id: string; name: string; extra_price: number };
+// Grup pilihan wajib selain varian utama (mis. "Variant Nasi Aqiqah" pada paket Aqiqah). Disimpan di MenuVarian dengan kolom grup.
+type SyncGrup = { name: string; options: SyncOption[] };
 type SyncItem = {
   id: string;
   name: string;
@@ -22,6 +24,7 @@ type SyncItem = {
   is_available: boolean;
   outlet_keys: string[];
   varian: SyncOption[];
+  varian_grup?: SyncGrup[];
   addons: SyncOption[];
 };
 type SyncCategory = { id: string; name: string; sort_order: number };
@@ -109,6 +112,14 @@ export async function POST(request: Request) {
 
   try {
     const summary = [];
+    const warnings: string[] = [];
+    // Kolom MenuVarian.grup (supabase/04-varian-grup.sql). Belum ada: grup wajib tambahan tidak disimpan, menu lain tetap tersinkron.
+    const adaKolomGrup = !(await supabaseAdmin.from("MenuVarian").select("grup").limit(1)).error;
+    const pakaiGrup = items.filter((i) => (i.varian_grup?.length ?? 0) > 0);
+    if (!adaKolomGrup && pakaiGrup.length > 0) {
+      warnings.push(`${pakaiGrup.map((i) => i.name).join(", ")}: punya lebih dari satu pilihan wajib. Jalankan supabase/04-varian-grup.sql di Supabase website, lalu sinkron ulang.`);
+    }
+    const grupDari = (it: SyncItem) => (adaKolomGrup ? (it.varian_grup ?? []).filter((g) => g.options.length > 0) : []);
 
     for (const outlet of OUTLET_KEYS) {
       const outletItems = items.filter((i) => i.outlet_keys.includes(outlet));
@@ -147,7 +158,7 @@ export async function POST(request: Request) {
             nama_paket: it.name,
             harga: Math.round(it.price),
             kategori_id: it.category_id ? (catRes.ids.get(it.category_id) ?? null) : null,
-            punya_varian: it.varian.length > 0,
+            punya_varian: it.varian.length > 0 || grupDari(it).length > 0,
             aktif: it.is_available,
             urutan: idx,
             ...(it.image_url ? { foto_url: it.image_url } : {}),
@@ -165,10 +176,10 @@ export async function POST(request: Request) {
       if (realMenuIds.length > 0) {
         const { data: v } = await supabaseAdmin
           .from("MenuVarian")
-          .select("Id, pos_id, aktif, menu_id, nama, harga_tambahan, urutan")
+          .select("Id, pos_id, aktif, menu_id, nama, harga_tambahan, urutan" + (adaKolomGrup ? ", grup" : ""))
           .in("menu_id", realMenuIds)
           .not("pos_id", "is", null);
-        exVar = (v || []) as ExistingRow[];
+        exVar = (v || []) as unknown as ExistingRow[];
         const { data: a } = await supabaseAdmin
           .from("MenuAddon")
           .select("Id, pos_id, aktif, menu_id, nama, harga_tambahan, urutan")
@@ -185,7 +196,15 @@ export async function POST(request: Request) {
         it.varian.forEach((v, idx) => {
           varianWanted.push({
             pos_id: `${it.id}:${v.id}`,
-            fields: { menu_id: menuId, nama: v.name, harga_tambahan: Math.round(v.extra_price), urutan: idx, aktif: true },
+            fields: { menu_id: menuId, nama: v.name, harga_tambahan: Math.round(v.extra_price), urutan: idx, aktif: true, ...(adaKolomGrup ? { grup: null } : {}) },
+          });
+        });
+        grupDari(it).forEach((g) => {
+          g.options.forEach((v, idx) => {
+            varianWanted.push({
+              pos_id: `${it.id}:${v.id}`,
+              fields: { menu_id: menuId, nama: v.name, harga_tambahan: Math.round(v.extra_price), urutan: idx, aktif: true, grup: g.name },
+            });
           });
         });
         it.addons.forEach((a, idx) => {
@@ -208,7 +227,7 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json({ dry_run: dry, summary });
+    return NextResponse.json({ dry_run: dry, summary, warnings });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Gagal sinkron menu" }, { status: 500 });
   }

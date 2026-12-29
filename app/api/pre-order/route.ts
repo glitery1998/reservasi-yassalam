@@ -13,9 +13,10 @@ export const dynamic = "force-dynamic";
 
 const fail = (error: string, status = 400) => NextResponse.json({ success: false, error }, { status });
 
-type ItemIn = { menuId: number; varianId: number | null; addonIds: number[]; jumlah: number; catatan?: string };
+// varianLainIds: pilihan wajib tambahan, satu per grup (MenuVarian.grup, mis. "Variant Nasi Aqiqah")
+type ItemIn = { menuId: number; varianId: number | null; varianLainIds?: number[]; addonIds: number[]; jumlah: number; catatan?: string };
 type Paket = { Id: number; nama_paket: string; harga: number; outlet: string; aktif: boolean; punya_varian: boolean; pos_id: string | null; kategori_id: number | null };
-type Opsi = { Id: number; menu_id: number; nama: string; harga_tambahan: number; aktif: boolean; pos_id: string | null };
+type Opsi = { Id: number; menu_id: number; nama: string; harga_tambahan: number; aktif: boolean; pos_id: string | null; grup?: string | null };
 
 const optionIdOf = (posId: string | null) => (posId ? posId.split(":").pop() ?? null : null);
 const teks = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
@@ -123,8 +124,14 @@ export async function POST(req: NextRequest) {
   const katIds = Array.from(new Set(((paketData || []) as Paket[]).map((p) => p.kategori_id).filter((k): k is number => k !== null)));
   const { data: katData } = katIds.length > 0 ? await supabaseAdmin.from("MenuKategori").select("Id, nama").in("Id", katIds) : { data: [] };
   const idKatAqiqah = new Set(((katData || []) as { Id: number; nama: string }[]).filter((k) => kategoriAqiqah(k.nama)).map((k) => k.Id));
+  // Kolom grup belum ada (supabase/04-varian-grup.sql belum dijalankan): dibaca tanpa kolom itu, semua varian dianggap utama
+  const ambilVarian = async () => {
+    const r = await supabaseAdmin.from("MenuVarian").select("Id, menu_id, nama, harga_tambahan, aktif, pos_id, grup").in("menu_id", menuIds);
+    if (!r.error || !/grup/i.test(r.error.message)) return r;
+    return supabaseAdmin.from("MenuVarian").select("Id, menu_id, nama, harga_tambahan, aktif, pos_id").in("menu_id", menuIds);
+  };
   const [{ data: varData }, { data: addData }] = await Promise.all([
-    supabaseAdmin.from("MenuVarian").select("Id, menu_id, nama, harga_tambahan, aktif, pos_id").in("menu_id", menuIds),
+    ambilVarian(),
     supabaseAdmin.from("MenuAddon").select("Id, menu_id, nama, harga_tambahan, aktif, pos_id").in("menu_id", menuIds),
   ]);
   const varian = (varData || []) as Opsi[];
@@ -140,7 +147,8 @@ export async function POST(req: NextRequest) {
     const jumlah = Math.round(Number(it.jumlah));
     if (!Number.isInteger(jumlah) || jumlah < 1 || jumlah > 500) return fail(`Jumlah ${p.nama_paket} tidak valid`);
 
-    const varianAktif = varian.filter((v) => v.menu_id === p.Id && v.aktif);
+    const semuaVarian = varian.filter((v) => v.menu_id === p.Id && v.aktif);
+    const varianAktif = semuaVarian.filter((v) => !v.grup);
     let v: Opsi | null = null;
     if (it.varianId != null) {
       v = varianAktif.find((x) => x.Id === Number(it.varianId)) ?? null;
@@ -149,22 +157,32 @@ export async function POST(req: NextRequest) {
       return fail(`Pilih varian untuk ${p.nama_paket}`);
     }
 
+    // Satu pilihan untuk setiap grup pilihan wajib tambahan
+    const lainIn = new Set((Array.isArray(it.varianLainIds) ? it.varianLainIds : []).map(Number));
+    const lain: Opsi[] = [];
+    for (const grup of Array.from(new Set(semuaVarian.map((x) => x.grup).filter((g): g is string => !!g)))) {
+      const pilihan = semuaVarian.filter((x) => x.grup === grup && lainIn.has(x.Id));
+      if (pilihan.length !== 1) return fail(`Pilih ${grup} untuk ${p.nama_paket}`);
+      lain.push(pilihan[0]);
+    }
+
     const addonIds = Array.from(new Set((Array.isArray(it.addonIds) ? it.addonIds : []).map(Number)));
     const adds = addonIds.map((id) => addon.find((a) => a.Id === id && a.menu_id === p.Id && a.aktif));
     if (adds.some((a) => !a)) return fail(`Tambahan untuk ${p.nama_paket} sudah tidak tersedia`);
     const addList = adds as Opsi[];
 
-    const satuan = p.harga + (v?.harga_tambahan || 0) + addList.reduce((s, a) => s + (a.harga_tambahan || 0), 0);
+    const satuan = p.harga + (v?.harga_tambahan || 0) + lain.reduce((s, o) => s + (o.harga_tambahan || 0), 0) + addList.reduce((s, a) => s + (a.harga_tambahan || 0), 0);
     baris.push({
       menu_id: p.Id,
       varian_id: v?.Id ?? null,
       addon_ids: addList.map((a) => a.Id),
       nama: p.nama_paket,
-      varian_nama: v?.nama ?? null,
+      varian_nama: [v?.nama, ...lain.map((o) => o.nama)].filter(Boolean).join(" · ") || null,
       addon_nama: addList.map((a) => a.nama),
       pos_menu_id: p.pos_id,
       pos_varian_id: optionIdOf(v?.pos_id ?? null),
-      pos_addon_ids: addList.map((a) => optionIdOf(a.pos_id)).filter((x): x is string => !!x),
+      // Pilihan wajib tambahan ikut di pos_addon_ids: tablet POS mencocokkannya ke grup wajib (mis. nasi paket Aqiqah), sisanya tambahan biasa
+      pos_addon_ids: [...lain, ...addList].map((a) => optionIdOf(a.pos_id)).filter((x): x is string => !!x),
       jumlah,
       harga_satuan: satuan,
       subtotal: satuan * jumlah,
