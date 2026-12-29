@@ -23,9 +23,15 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  // Form Aqiqah pindah dari /aqiqah?outlet=… ke /aqiqah/pesan?outlet=… (/aqiqah kini halaman depan Aqiqah).
+  // Link lama (mis. yang sudah dibagikan) tetap membuka form; parameter outlet ikut terbawa.
+  async redirects() {
+    return [{ source: "/aqiqah", has: [{ type: "query", key: "outlet" }], destination: "/aqiqah/pesan", permanent: false }];
+  },
   async headers() {
     return [
       { source: "/menu/:berkas*", headers: [{ key: "Cache-Control", value: SIMPAN_GAMBAR_STATIS }] },
+      { source: "/katalog-aqiqah/:berkas*", headers: [{ key: "Cache-Control", value: SIMPAN_GAMBAR_STATIS }] },
       ...["/guide_point_v2.webp", "/guide_celebrate.webp", "/logo-500.webp"].map((source) => ({
         source,
         headers: [{ key: "Cache-Control", value: SIMPAN_GAMBAR_STATIS }],

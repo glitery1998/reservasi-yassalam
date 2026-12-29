@@ -49,8 +49,9 @@ export const Page = forwardRef<HTMLDivElement, { image: string; pageNumber: numb
 );
 Page.displayName = "MenuPage";
 
-export const CoverPage = forwardRef<HTMLDivElement, { type: "front" | "back" }>(
-  ({ type }, ref) => {
+// subjudul: baris kedua di bawah "Arabian Resto & Catering" (mis. "Katalog Aqiqah 2026"), gaya tulisannya sama
+export const CoverPage = forwardRef<HTMLDivElement, { type: "front" | "back"; subjudul?: string }>(
+  ({ type, subjudul }, ref) => {
     return (
       <div ref={ref} className="relative w-full h-full overflow-hidden">
         {/* Background kayu gelap */}
@@ -119,6 +120,9 @@ export const CoverPage = forwardRef<HTMLDivElement, { type: "front" | "back" }>(
           <p className="mt-3 text-[#C8973E] text-[0.3rem] sm:text-[0.5rem] tracking-[0.15em] sm:tracking-[0.3em] uppercase font-semibold">
             Arabian Resto & Catering
           </p>
+          {subjudul && (
+            <p className="mt-1 text-[#C8973E] text-[0.3rem] sm:text-[0.5rem] tracking-[0.15em] sm:tracking-[0.3em] uppercase font-semibold">{subjudul}</p>
+          )}
         </div>
       </div>
     );

@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Image from "next/image";
-import { PENANDA_AQIQAH, binBinti, catatanAqiqah, tanggalPanjang } from "../../aqiqah/sunnah";
+import { PENANDA_AQIQAH, binBinti, catatanAqiqah, tanggalPanjang, teksAnakKe } from "../../aqiqah/sunnah";
 import type { DataAqiqah } from "../../aqiqah/sunnah";
 
 type Pesanan = {
@@ -81,7 +81,8 @@ export default function StatusPreOrderPage() {
               <>
                 <p className="text-[#5C3D1A] font-bold text-lg">{a.namaAnak} {binBinti(a.jenisKelamin)} {a.namaAyah}</p>
                 {a.namaIbu && <p className="text-[#8B7355]">Ibu: {a.namaIbu}</p>}
-                <p className="text-[#8B7355]">{a.jenisKelamin === "L" ? "Laki-laki" : "Perempuan"} · lahir {tanggalPanjang(a.tanggalLahir)}, {a.jamLahir.replace(":", ".")}{a.setelah_maghrib ? " (setelah Maghrib)" : ""}</p>
+                <p className="text-[#8B7355]">{a.anakKe ? teksAnakKe(a.jenisKelamin, a.anakKe) : a.jenisKelamin === "L" ? "Laki-laki" : "Perempuan"} · lahir {tanggalPanjang(a.tanggalLahir)}, {a.jamLahir.replace(":", ".")}{a.setelah_maghrib ? " (setelah Maghrib)" : ""}</p>
+                {a.namaOrtuCetak && <p className="text-[#8B7355]">Nama orang tua di hangtag/stiker: <span className="font-semibold text-[#5C3D1A]">{a.namaOrtuCetak}</span></p>}
                 {a.hari_ketujuh && <p className="text-[#8B7355]">Hari ke-7: <span className="font-semibold text-[#5C3D1A]">{tanggalPanjang(a.hari_ketujuh)}</span></p>}
               </>
             ) : (

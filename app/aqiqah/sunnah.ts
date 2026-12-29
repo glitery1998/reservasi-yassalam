@@ -97,8 +97,20 @@ export const AQIQAH_MIN_HARI = 3;
 /** Kategori menu POS yang berisi paket aqiqah */
 export const kategoriAqiqah = (namaKategori: string) => /aqiqah|akikah|aqiqoh/i.test(namaKategori);
 
-/** Data anak yang dikirim halaman /aqiqah dan disimpan di kolom PreOrder.aqiqah */
-export type DataAqiqah = { namaAnak: string; jenisKelamin: JenisKelamin; namaAyah: string; namaIbu: string; tanggalLahir: string; jamLahir: string };
+/**
+ * Data anak yang dikirim form /aqiqah/pesan dan disimpan di kolom PreOrder.aqiqah (JSON).
+ * anakKe & namaOrtuCetak dipakai untuk hangtag, stiker & sertifikat; pesanan lama belum punya keduanya.
+ */
+export type DataAqiqah = {
+  namaAnak: string; jenisKelamin: JenisKelamin; namaAyah: string; namaIbu: string; tanggalLahir: string; jamLahir: string;
+  anakKe?: number | null; namaOrtuCetak?: string | null;
+};
+
+/** "Putra ke-3" / "Putri ke-1", seperti yang tercetak di hangtag & stiker */
+export const teksAnakKe = (jk: JenisKelamin, n: number | null | undefined) => (n ? `${jk === "L" ? "Putra" : "Putri"} ke-${n}` : "");
+
+/** Nama orang tua yang dicetak di hangtag, stiker & sertifikat: isian khusus, atau nama ayah & ibu bila dikosongkan */
+export const ortuCetak = (a: Pick<DataAqiqah, "namaAyah" | "namaIbu" | "namaOrtuCetak">) => a.namaOrtuCetak?.trim() || `${a.namaAyah} & ${a.namaIbu}`;
 
 /** Penanda awal kolom catatan: tablet POS menampilkan catatan, jadi data anak langsung terbaca tanpa pembaruan aplikasi POS */
 export const PENANDA_AQIQAH = "[AQIQAH]";
@@ -107,9 +119,10 @@ export const catatanAqiqah = (catatan: string | null | undefined) => (catatan ??
 /** Ringkasan satu baris untuk catatan pesanan & WhatsApp */
 export function ringkasanAqiqah(a: DataAqiqah, h: HitungAqiqah) {
   return (
-    `${a.namaAnak} ${binBinti(a.jenisKelamin)} ${a.namaAyah} (${a.jenisKelamin === "L" ? "laki-laki" : "perempuan"}), ibu ${a.namaIbu}, ` +
+    `${a.namaAnak} ${binBinti(a.jenisKelamin)} ${a.namaAyah} (${a.jenisKelamin === "L" ? "laki-laki" : "perempuan"}${a.anakKe ? `, ${teksAnakKe(a.jenisKelamin, a.anakKe).toLowerCase()}` : ""}), ibu ${a.namaIbu}, ` +
     `lahir ${tanggalPanjang(a.tanggalLahir)} pukul ${a.jamLahir.replace(":", ".")}${h.setelahMaghrib ? " (setelah Maghrib)" : ""}, ` +
-    `hari ke-7: ${tanggalPanjang(h.hariKetujuh)}`
+    `hari ke-7: ${tanggalPanjang(h.hariKetujuh)}` +
+    (a.namaOrtuCetak?.trim() ? `, nama orang tua di hangtag/stiker: ${a.namaOrtuCetak.trim()}` : "")
   );
 }
 

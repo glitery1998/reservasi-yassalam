@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { hapusBukti, simpanBukti } from "../_bukti";
 import { denganCatatan } from "../_catatanWa";
 import { LABEL_HARI, jadwalDari, jamPadaTanggal, kelompokHari, kunciJam } from "../../jamOperasional";
-import { AQIQAH_MIN_HARI, PENANDA_AQIQAH, binBinti, hitungHariKetujuh, kategoriAqiqah, ringkasanAqiqah, tanggalPanjang } from "../../aqiqah/sunnah";
+import { AQIQAH_MIN_HARI, PENANDA_AQIQAH, binBinti, hitungHariKetujuh, kategoriAqiqah, ringkasanAqiqah, tanggalPanjang, teksAnakKe } from "../../aqiqah/sunnah";
 import type { DataAqiqah, HitungAqiqah } from "../../aqiqah/sunnah";
 import {
   OUTLET_LABEL, addDays, formatRupiah, formatTanggal, getSettings, kirimWa, menitDari,
@@ -24,7 +24,7 @@ const teks = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 /**
  * Simpan Pre Order dari website. Harga dan batas DP dihitung ulang di SERVER dari tabel menu. Pre-Order tanpa pajak (sama seperti di POS),
  * bukan dari angka yang dikirim browser.
- * jenis "aqiqah" (halaman /aqiqah): hanya paket dari kategori Aqiqah, wajib data anak (nama, jenis kelamin, nama ayah, tanggal & jam lahir).
+ * jenis "aqiqah" (form /aqiqah/pesan): hanya paket dari kategori Aqiqah, wajib data anak (nama, jenis kelamin, nama ayah, tanggal & jam lahir).
  * Ringkasan data anak ditaruh di awal catatan supaya langsung terbaca di tablet POS.
  */
 export async function POST(req: NextRequest) {
@@ -69,7 +69,13 @@ export async function POST(req: NextRequest) {
   if (jenis === "aqiqah") {
     const a = (body.aqiqah && typeof body.aqiqah === "object" ? body.aqiqah : {}) as Record<string, unknown>;
     const jk = a.jenisKelamin === "L" || a.jenisKelamin === "P" ? a.jenisKelamin : null;
-    aqiqah = { namaAnak: teks(a.namaAnak, 80), jenisKelamin: jk ?? "L", namaAyah: teks(a.namaAyah, 80), namaIbu: teks(a.namaIbu, 80), tanggalLahir: String(a.tanggalLahir || ""), jamLahir: String(a.jamLahir || "") };
+    const anakKe = Number(a.anakKe);
+    aqiqah = {
+      namaAnak: teks(a.namaAnak, 80), jenisKelamin: jk ?? "L", namaAyah: teks(a.namaAyah, 80), namaIbu: teks(a.namaIbu, 80), tanggalLahir: String(a.tanggalLahir || ""), jamLahir: String(a.jamLahir || ""),
+      // Untuk hangtag, stiker & sertifikat ("Putra Ke-3", nama orang tua yang dicetak)
+      anakKe: Number.isInteger(anakKe) && anakKe >= 1 && anakKe <= 20 ? anakKe : null,
+      namaOrtuCetak: teks(a.namaOrtuCetak, 80) || null,
+    };
     if (aqiqah.namaAnak.length < 2) return fail("Nama anak wajib diisi");
     if (!jk) return fail("Pilih jenis kelamin anak");
     if (aqiqah.namaAyah.length < 2) return fail("Nama ayah wajib diisi");
@@ -239,8 +245,9 @@ export async function POST(req: NextRequest) {
   const rincian = baris.map((b) => `• ${b.jumlah}× ${b.nama}${b.varian_nama ? ` (${b.varian_nama})` : ""}`).join("\n");
   const waktu = `${formatTanggal(tanggal)}, ${jam}`;
   const anak = aqiqah && hitung
-    ? `Aqiqah: ${aqiqah.namaAnak} ${binBinti(aqiqah.jenisKelamin)} ${aqiqah.namaAyah} (${aqiqah.jenisKelamin === "L" ? "laki-laki" : "perempuan"})\n` +
+    ? `Aqiqah: ${aqiqah.namaAnak} ${binBinti(aqiqah.jenisKelamin)} ${aqiqah.namaAyah} (${aqiqah.jenisKelamin === "L" ? "laki-laki" : "perempuan"}${aqiqah.anakKe ? `, ${teksAnakKe(aqiqah.jenisKelamin, aqiqah.anakKe).toLowerCase()}` : ""})\n` +
       `Ibu: ${aqiqah.namaIbu}\n` +
+      (aqiqah.namaOrtuCetak ? `Nama orang tua di hangtag/stiker: ${aqiqah.namaOrtuCetak}\n` : "") +
       `Lahir: ${tanggalPanjang(aqiqah.tanggalLahir)}, ${aqiqah.jamLahir}${hitung.setelahMaghrib ? " (setelah Maghrib)" : ""}\n` +
       `Hari ke-7: ${tanggalPanjang(hitung.hariKetujuh)}\n`
     : "";

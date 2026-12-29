@@ -132,18 +132,17 @@ function WelcomeSplash({
 }: {
   slides: string[]; slideIndex: number; setSlideIndex: (i: number) => void; onReservasi: (outlet: string) => void;
 }) {
-  const [pendingAction, setPendingAction] = useState<"reservasi" | "aqiqah" | "preorder" | null>(null);
+  const [pendingAction, setPendingAction] = useState<"reservasi" | "preorder" | null>(null);
   const router = useRouter();
-  // Halaman Pre Order & Aqiqah (kedua outlet) disiapkan sejak beranda tampil, supaya pindahnya seketika tanpa memuat ulang website
+  // Halaman Pre Order (kedua outlet) & halaman depan Aqiqah disiapkan sejak beranda tampil, supaya pindahnya seketika tanpa memuat ulang website
   useEffect(() => {
     router.prefetch("/pre-order?outlet=solo");
     router.prefetch("/pre-order?outlet=jogja");
-    router.prefetch("/aqiqah?outlet=solo");
-    router.prefetch("/aqiqah?outlet=jogja");
+    router.prefetch("/aqiqah");
   }, [router]);
-  // Tombol Pre Order / Aqiqah: menu & aturan kedua outlet mulai diambil selagi pelanggan memilih outlet,
-  // sehingga form langsung tampil seperti form reservasi (paket Aqiqah ikut di data yang sama)
-  function pilihPesanan(jenis: "preorder" | "aqiqah") {
+  // Tombol Pre Order: menu & aturan kedua outlet mulai diambil selagi pelanggan memilih outlet,
+  // sehingga form langsung tampil seperti form reservasi
+  function pilihPesanan(jenis: "preorder") {
     setPendingAction(jenis);
     void siapkanDataPo("solo");
     void siapkanDataPo("jogja");
@@ -155,7 +154,6 @@ function WelcomeSplash({
 
   function handleOutletPicked(outletValue: string) {
     if (pendingAction === "reservasi") { onReservasi(outletValue); }
-    else if (pendingAction === "aqiqah") { void siapkanDataPo(outletValue); router.push(`/aqiqah?outlet=${outletValue}`); }
     else if (pendingAction === "preorder") { void siapkanDataPo(outletValue); router.push(`/pre-order?outlet=${outletValue}`); }
     setPendingAction(null);
   }
@@ -183,14 +181,15 @@ function WelcomeSplash({
             </p>
             <div className="mt-10 grid grid-cols-3 gap-3 sm:gap-4 animate-fadeInUp" style={{ animationDelay: "0.4s" }}>
               <button onClick={() => setPendingAction("reservasi")} className="py-4 px-2 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] hover:from-[#D4A44A] hover:to-[#B8892E] text-white font-bold text-sm sm:text-base transition-all active:scale-[0.98] shadow-xl shadow-[#C8973E]/20 tracking-wide">Reservasi</button>
-              <button onClick={() => pilihPesanan("aqiqah")} className="py-4 px-2 rounded-xl border-2 border-[#C8973E] text-[#C8973E] font-bold text-sm sm:text-base hover:bg-[#C8973E] hover:text-white transition-all active:scale-[0.98] tracking-wide">Aqiqah</button>
+              {/* Aqiqah: ke halaman depan Aqiqah (paket, desain hangtag, hitung hari ke-7); outlet dipilih saat menekan Pesan Aqiqah */}
+              <button onClick={() => router.push("/aqiqah")} className="py-4 px-2 rounded-xl border-2 border-[#C8973E] text-[#C8973E] font-bold text-sm sm:text-base hover:bg-[#C8973E] hover:text-white transition-all active:scale-[0.98] tracking-wide">Aqiqah</button>
               <button onClick={() => pilihPesanan("preorder")} className="py-4 px-2 rounded-xl border-2 border-[#C8973E] text-[#C8973E] font-bold text-sm sm:text-base hover:bg-[#C8973E] hover:text-white transition-all active:scale-[0.98] tracking-wide">Pre Order</button>
             </div>
           </>
         ) : (
           <>
             <p className="text-gray-400 mt-4 text-sm leading-relaxed animate-fadeInUp">
-              Pilih outlet untuk {pendingAction === "reservasi" ? "reservasi" : pendingAction === "aqiqah" ? "Aqiqah" : "Pre Order"} Anda
+              Pilih outlet untuk {pendingAction === "reservasi" ? "reservasi" : "Pre Order"} Anda
             </p>
             <div className="mt-10 grid grid-cols-2 gap-3 sm:gap-4 animate-fadeInUp">
               <button onClick={() => handleOutletPicked("solo")} className="py-5 px-2 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold text-sm sm:text-base transition-all active:scale-[0.98] shadow-xl shadow-[#C8973E]/20 tracking-wide">Solo</button>
