@@ -59,6 +59,8 @@ function AqiqahForm() {
 
   // Jadwal
   const [tanggal, setTanggal] = useState("");
+  // true setelah pelanggan memilih sendiri tanggal di langkah Jadwal (pilihan itu tidak dikosongkan otomatis)
+  const [tanggalDipilih, setTanggalDipilih] = useState(false);
   const [jam, setJam] = useState("");
   // Belum dipilih sampai pelanggan memilih sendiri di langkah Jadwal
   const [cara, setCara] = useState<"ambil" | "antar" | "">("");
@@ -154,10 +156,13 @@ function AqiqahForm() {
     const k = h.hariKetujuh;
     if (k > tglMax) return { status: "jauh", tanggal: null };
     if (k >= tglMin) return liburPada(k) ? { status: "libur", tanggal: null } : { status: "tepat", tanggal: k };
-    return { status: k < hariIni ? "lewat" : "dekat", tanggal: liburPada(tglMin) ? null : tglMin };
+    // Hari ke-7 sudah lewat: tanggal tidak diisikan, pelanggan memilih sendiri
+    if (k < hariIni) return { status: "lewat", tanggal: null };
+    return { status: "dekat", tanggal: liburPada(tglMin) ? null : tglMin };
   }
   const saran = saranDari(hitung);
-  // Tanggal acara otomatis diisi hari ke-7 (atau tanggal terdekat yang bisa) setiap data lahir berubah; pelanggan tetap boleh menggantinya
+  // Tanggal acara otomatis diisi hari ke-7 (atau tanggal terdekat yang bisa) setiap data lahir berubah; pelanggan tetap boleh menggantinya.
+  // Bila hari ke-7 sudah lewat, tanggal isian otomatis sebelumnya dikosongkan supaya pelanggan memilih sendiri.
   function ubahLahir(t: string, j: string) {
     setTglLahir(t);
     setJamLahir(j);
@@ -165,6 +170,8 @@ function AqiqahForm() {
     if (s?.tanggal) {
       setTanggal(s.tanggal);
       if (jam && !jamBolehPada(s.tanggal, jam)) setJam("");
+    } else if (s?.status === "lewat" && !tanggalDipilih) {
+      setTanggal("");
     }
   }
   const rekomendasi = jk ? kambingSunnah(jk) : null;
@@ -407,6 +414,7 @@ function AqiqahForm() {
                 </div>
                 {hitung?.setelahMaghrib && <p className="text-xs text-[#8B7355] mt-2">Lahir setelah Maghrib (±{hitung.maghrib}), jadi dihitung mulai hari berikutnya.</p>}
                 {hitung?.dekatMaghrib && <p className="text-xs text-[#7A4A0A] mt-1">Jam lahir dekat waktu Maghrib, mohon cocokkan dengan jadwal sholat setempat.</p>}
+                {saran?.status === "lewat" && <p className="text-xs text-[#7A4A0A] mt-2 leading-relaxed">Hari ke-7 sudah lewat. Aqiqah tetap boleh dilaksanakan setelahnya menurut banyak ulama, antara lain mazhab Syafi’i.</p>}
               </div>
             )}
           </div>
@@ -464,7 +472,7 @@ function AqiqahForm() {
               <>
               {saran && saran.status !== "tepat" && (
                 <div className="rounded-2xl bg-[#FBF0DA] border border-[#E9C77E] p-4 text-sm text-[#7A4A0A] leading-relaxed">
-                  {saran.status === "lewat" && <>Hari ke-7 ({tanggalPanjang(hitung!.hariKetujuh)}) sudah lewat. Aqiqah tetap boleh dilaksanakan setelahnya menurut banyak ulama, antara lain mazhab Syafi’i{saran.tanggal ? ", jadi tanggal terdekat sudah kami isikan." : "."}</>}
+                  {saran.status === "lewat" && <>Hari ke-7 ({tanggalPanjang(hitung!.hariKetujuh)}) sudah lewat. Aqiqah tetap boleh dilaksanakan setelahnya menurut banyak ulama, antara lain mazhab Syafi’i. Silakan pilih tanggal {cara === "antar" ? "diantar" : "diambil"}.</>}
                   {saran.status === "dekat" && <>Hari ke-7 jatuh pada {tanggalPanjang(hitung!.hariKetujuh)}, sedangkan pesanan Aqiqah paling lambat H-{batasHari.min} (paling cepat {tanggalPanjang(tglMin)}). Untuk tetap di hari ke-7, silakan <a href={linkCs(`Halo Yassalam, saya ingin order Aqiqah di outlet ${OUTLET_LABEL[outlet]} untuk hari ke-7 (${tanggalPanjang(hitung!.hariKetujuh)}).`)} target="_blank" rel="noreferrer" className="font-bold underline">hubungi CS kami</a>. Aqiqah setelah hari ke-7 tetap sah menurut banyak ulama.</>}
                   {saran.status === "libur" && <>Outlet libur pada hari ke-7 ({tanggalPanjang(hitung!.hariKetujuh)}). Silakan pilih tanggal lain; aqiqah setelah hari ke-7 tetap sah menurut banyak ulama.</>}
                   {saran.status === "jauh" && <>Hari ke-7 ({tanggalPanjang(hitung!.hariKetujuh)}) di luar batas pesan online. Silakan <a href={linkCs(`Halo Yassalam, saya ingin order Aqiqah di outlet ${OUTLET_LABEL[outlet]} untuk ${tanggalPanjang(hitung!.hariKetujuh)}.`)} target="_blank" rel="noreferrer" className="font-bold underline">hubungi CS kami</a>.</>}
@@ -473,7 +481,7 @@ function AqiqahForm() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="tgl" className={labelClass}>Tanggal</label>
-                  <input id="tgl" type="date" min={tglMin} max={tglMax} value={tanggal} onChange={(e) => { const t = e.target.value; setTanggal(t); if (jam && !jamBolehPada(t, jam)) setJam(""); }} className={inputClass} />
+                  <input id="tgl" type="date" min={tglMin} max={tglMax} value={tanggal} onChange={(e) => { const t = e.target.value; setTanggal(t); setTanggalDipilih(true); if (jam && !jamBolehPada(t, jam)) setJam(""); }} className={inputClass} />
                   {hitung && tanggal && (
                     tanggal === hitung.hariKetujuh
                       ? <p className="text-xs text-[#1F6B40] font-semibold mt-1.5">✓ Tepat hari ke-7 sesuai sunnah</p>
