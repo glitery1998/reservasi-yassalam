@@ -8,6 +8,7 @@ import { perkecilGambar } from "../../pre-order/perkecilGambar";
 import { AQIQAH_MIN_HARI, DALIL, binBinti, ekorPaket, hitungHariKetujuh, kambingSunnah, ortuCetak, tambahHari, tanggalPanjang, teksAnakKe } from "../sunnah";
 import type { HitungAqiqah, JenisKelamin } from "../sunnah";
 import { OUTLET_LABEL, WA_CS } from "../katalog";
+import FloatingWA from "../../FloatingWA";
 
 // Pesan Aqiqah online (/aqiqah/pesan?outlet=solo|jogja, dibuka dari halaman depan /aqiqah): alurnya sama dengan Pre Order
 // (data → paket → DP + bukti transfer), pesanan masuk ke tablet POS (PO Online) dan WhatsApp CS Pre Order.
@@ -339,7 +340,7 @@ function AqiqahForm() {
       {/* Kepala */}
       <div className="bg-[#1a0f07] text-white">
         <div className="max-w-2xl mx-auto px-4 py-4 flex items-center gap-3">
-          <button onClick={() => (langkah === 1 ? router.push("/aqiqah") : setLangkah((langkah - 1) as 1 | 2 | 3))} aria-label="Kembali" className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-lg">←</button>
+          <button onClick={() => (langkah === 1 ? router.push(`/aqiqah?outlet=${outlet}`) : setLangkah((langkah - 1) as 1 | 2 | 3))} aria-label="Kembali" className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-lg">←</button>
           <Image src="/logo.PNG" alt="Yassalam" width={36} height={36} />
           <div className="flex-1 min-w-0">
             <p className="font-serif text-[#C8973E] text-lg leading-tight">Aqiqah</p>
@@ -375,7 +376,7 @@ function AqiqahForm() {
             <p className="text-[#8B7355] text-sm">Paket Aqiqah Yassalam {OUTLET_LABEL[outlet]} belum tersedia untuk dipesan online. CS kami siap membantu memilih paket dan menjadwalkan aqiqah putra-putri Anda.</p>
             <a href={linkCs(`Halo Yassalam, saya ingin order Aqiqah untuk outlet ${OUTLET_LABEL[outlet]}.`)} target="_blank" rel="noreferrer"
               className="flex items-center justify-center h-14 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold">Chat CS Aqiqah</a>
-            <button onClick={() => router.push("/aqiqah")} className="text-sm font-semibold text-[#A67B2E]">← Kembali</button>
+            <button onClick={() => router.push(`/aqiqah?outlet=${outlet}`)} className="text-sm font-semibold text-[#A67B2E]">← Kembali</button>
           </div>
         </div>
       ) : langkah === 1 ? (
@@ -757,6 +758,10 @@ function AqiqahForm() {
           </div>
         </div>
       )}
+
+      {/* Tombol WA bantuan seperti halaman reservasi (nomor CS Pre Order outlet), di atas bilah tombol bawah;
+          disembunyikan saat jendela dalil / pilih paket terbuka supaya tidak menutupi tombolnya */}
+      {!lihatDalil && !pilih && <FloatingWA nomor={WA_CS[outlet]} pesan="Halo Yassalam, saya butuh bantuan pesan Aqiqah" posisi={!loading && !gagal && !kosong ? "bottom-24" : "bottom-6"} />}
 
       {/* Jendela dalil */}
       {lihatDalil && (

@@ -5,15 +5,17 @@ import type { MouseEvent, ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import FloatingWA from "../FloatingWA";
 import { siapkanDataPo, todayJakarta } from "../pre-order/dataPo";
 import { hitungHariKetujuh, kambingSunnah, tanggalPanjang } from "./sunnah";
 import type { JenisKelamin } from "./sunnah";
-import { DESAIN, HARGA_MULAI, KATALOG, OUTLET_LABEL, PACK, PAKET, SLIDE_NASI, WA_CS, fotoDesain, fotoKatalog, srcSetKatalog } from "./katalog";
+import { DESAIN, HARGA_MULAI, KATALOG, OUTLET_INFO, OUTLET_LABEL, PACK, PAKET, SLIDE_NASI, WA_CS, fotoDesain, fotoKatalog, outletValid, srcSetKatalog } from "./katalog";
 import type { KendaliBuku } from "./KatalogFlipbook";
 
-// Halaman depan Aqiqah (/aqiqah): isi katalog Aqiqah 2026, desain hangtag/stiker, panduan sunnah & hitung hari ke-7.
-// Tombol "Pesan Aqiqah" memilih outlet lalu membuka form 4 langkah di /aqiqah/pesan.
+// Halaman Aqiqah per outlet (/aqiqah?outlet=solo|jogja), alurnya seperti reservasi: dari beranda pilih Aqiqah → pilih outlet →
+// halaman ini (katalog Aqiqah 2026, desain hangtag/stiker, panduan sunnah & hitung hari ke-7). Tanpa ?outlet tampil pilihan
+// outlet dulu. "Pesan Aqiqah" langsung membuka form outlet itu (/aqiqah/pesan?outlet=…); WA bantuan ke nomor PO outlet.
 
 const KatalogFlipbook = dynamic(() => import("./KatalogFlipbook"), { ssr: false });
 
@@ -76,10 +78,58 @@ function gulirKe(e: MouseEvent, id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-export default function Landing() {
+export default function HalamanAqiqah() {
+  const outlet = outletValid(useSearchParams().get("outlet"));
+  return outlet ? <Landing key={outlet} outlet={outlet} /> : <PilihOutletAqiqah />;
+}
+
+/** Tanpa outlet (link langsung /aqiqah): pilih outlet dulu, tampilannya sama dengan pilihan outlet di beranda */
+function PilihOutletAqiqah() {
   const router = useRouter();
   const [gradasiKe, setGradasiKe] = useState(0);
-  const [pilihOutlet, setPilihOutlet] = useState<{ tujuan: "pesan" | "chat"; tambahan?: string } | null>(null);
+  useEffect(() => {
+    router.prefetch("/aqiqah?outlet=solo");
+    router.prefetch("/aqiqah?outlet=jogja");
+  }, [router]);
+  useEffect(() => {
+    const t = setTimeout(() => setGradasiKe((k) => (k + 1) % GRADASI.length), 4000);
+    return () => clearTimeout(t);
+  }, [gradasiKe]);
+  return (
+    <div className="min-h-screen flex items-center justify-center px-6 relative overflow-hidden bg-[#1a0f07]">
+      {GRADASI.map((g, i) => (
+        <div key={g} className={`absolute inset-0 bg-gradient-to-br ${g} transition-opacity duration-[2000ms] will-change-transform`}
+          style={{ opacity: i === gradasiKe ? 1 : 0, animation: i === gradasiKe ? "kenburns 8s ease-out forwards" : "none" }} />
+      ))}
+      <div className="absolute inset-0 opacity-[0.22]" style={pola} />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#1a0f07]/75 via-[#1a0f07]/10 to-[#1a0f07]/25" />
+      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-[#C8973E] to-transparent" />
+      <div className="relative text-center max-w-md w-full z-10">
+        <Image src="/logo.PNG" alt="Yassalam" width={110} height={110} priority style={{ height: "auto" }} className="mx-auto drop-shadow-2xl animate-fadeInUp" />
+        <p className="text-[#C8973E]/40 mt-6 text-sm tracking-[0.5em] animate-fadeInUp" style={{ animationDelay: "0.1s" }}>━━━ ✦ ━━━</p>
+        <h1 className="italic text-[#C8973E] mt-5 text-3xl font-serif animate-fadeInUp" style={{ animationDelay: "0.2s" }}>Aqiqah Yassalam</h1>
+        <p className="text-gray-400 mt-4 text-sm leading-relaxed animate-fadeInUp">Pilih outlet untuk Aqiqah Anda</p>
+        <div className="mt-10 grid grid-cols-2 gap-3 sm:gap-4 animate-fadeInUp">
+          {(["solo", "jogja"] as const).map((o) => (
+            <button key={o} onClick={() => router.push(`/aqiqah?outlet=${o}`)} className="py-5 px-2 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold text-sm sm:text-base transition-all active:scale-[0.98] shadow-xl shadow-[#C8973E]/20 tracking-wide">{OUTLET_LABEL[o]}</button>
+          ))}
+          {/* Outlet baru: tampil sebagai "segera hadir", belum bisa dipilih (sama dengan beranda) */}
+          {["Semarang", "Surabaya"].map((kota) => (
+            <button key={kota} type="button" disabled aria-disabled="true" className="py-3 px-2 rounded-xl border-2 border-dashed border-[#C8973E]/35 bg-[#C8973E]/5 text-[#C8973E]/55 font-bold text-sm sm:text-base tracking-wide cursor-not-allowed flex flex-col items-center justify-center gap-0.5">
+              {kota}
+              <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C8973E]/45">Segera hadir</span>
+            </button>
+          ))}
+        </div>
+        <Link href="/" className="inline-block mt-5 text-sm text-[#C8973E]/60 hover:text-[#C8973E] transition-colors">← Kembali</Link>
+      </div>
+    </div>
+  );
+}
+
+function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
+  const router = useRouter();
+  const [gradasiKe, setGradasiKe] = useState(0);
   const [lihat, setLihat] = useState<Penampil>(null);
   const [jkDesain, setJkDesain] = useState<JenisKelamin>("L");
   const [nasiKe, setNasiKe] = useState(0);
@@ -94,9 +144,11 @@ export default function Landing() {
   const [hJk, setHJk] = useState<JenisKelamin | "">("");
 
   useEffect(() => {
-    router.prefetch("/aqiqah/pesan?outlet=solo");
-    router.prefetch("/aqiqah/pesan?outlet=jogja");
-  }, [router]);
+    router.prefetch(`/aqiqah/pesan?outlet=${outlet}`);
+    // Paket & aturan outlet ini disiapkan di belakang layar, supaya form langsung tampil saat "Pesan Aqiqah" ditekan
+    const t = setTimeout(() => { void siapkanDataPo(outlet); }, 1500);
+    return () => clearTimeout(t);
+  }, [router, outlet]);
   useEffect(() => {
     const t = setTimeout(() => setGradasiKe((k) => (k + 1) % GRADASI.length), 4000);
     return () => clearTimeout(t);
@@ -131,25 +183,14 @@ export default function Landing() {
   const labelBuku = halKiri === 0 ? `Sampul · hal. 1 dari ${KATALOG.length}` : `hal. ${halKiri}–${Math.min(halKiri + 1, KATALOG.length)} dari ${KATALOG.length}`;
 
   function bukaPesan(tambahan?: string) {
-    // Paket & aturan kedua outlet mulai diambil selagi pelanggan memilih outlet, supaya form langsung tampil
-    void siapkanDataPo("solo");
-    void siapkanDataPo("jogja");
+    void siapkanDataPo(outlet);
     setLihat(null);
-    setPilihOutlet({ tujuan: "pesan", tambahan });
+    router.push(`/aqiqah/pesan?outlet=${outlet}${tambahan ?? ""}`);
   }
-  function outletDipilih(o: string) {
-    if (!pilihOutlet) return;
-    if (pilihOutlet.tujuan === "chat") {
-      window.open(`https://wa.me/${WA_CS[o]}?text=${encodeURIComponent(`Halo Yassalam, saya ingin bertanya tentang Aqiqah di outlet ${OUTLET_LABEL[o]}.`)}`, "_blank", "noopener");
-      setPilihOutlet(null);
-      return;
-    }
-    void siapkanDataPo(o);
-    router.push(`/aqiqah/pesan?outlet=${o}${pilihOutlet.tambahan ?? ""}`);
-  }
+  const linkWa = (pesan: string) => `https://wa.me/${WA_CS[outlet]}?text=${encodeURIComponent(pesan)}`;
 
-  // Hitung hari ke-7: perkiraan Maghrib kota Solo (form menghitung ulang sesuai outlet yang dipilih)
-  const hitung = hTgl && hJam ? hitungHariKetujuh(hTgl, hJam, "solo") : null;
+  // Hitung hari ke-7: waktu Maghrib kota outlet ini (sama dengan form)
+  const hitung = hTgl && hJam ? hitungHariKetujuh(hTgl, hJam, outlet) : null;
   const hariIni = hTgl ? todayJakarta() : "";
   const belumLahir = !!hTgl && hTgl > hariIni;
   function lanjutDenganData() {
@@ -197,7 +238,7 @@ export default function Landing() {
             <a href="#paket" onClick={(e) => gulirKe(e, "paket")} className="px-2 sm:px-4 py-4 rounded-xl border-2 border-[#C8973E]/40 text-[#C8973E] font-semibold text-sm sm:text-base whitespace-nowrap">Lihat Paket</a>
             <a href="#hitung" onClick={(e) => gulirKe(e, "hitung")} className="px-2 sm:px-4 py-4 rounded-xl border-2 border-[#C8973E]/40 text-[#C8973E] font-semibold text-sm sm:text-base whitespace-nowrap">Hari ke-7</a>
           </div>
-          <p className="mt-5 text-xs text-white/45">Paket mulai <b className="text-[#E9C77E]">{rp(HARGA_MULAI)}</b> · pesan paling lambat H-3</p>
+          <p className="mt-5 text-xs text-white/45">Yassalam {OUTLET_LABEL[outlet]} · Paket mulai <b className="text-[#E9C77E]">{rp(HARGA_MULAI)}</b> · pesan paling lambat H-3</p>
         </div>
         <div className="absolute bottom-6 left-1/2 -translate-x-1/2 animate-bounce z-10" aria-hidden>
           <div className="w-6 h-10 border-2 border-[#C8973E]/30 rounded-full flex justify-center pt-2"><div className="w-1.5 h-3 bg-[#C8973E]/50 rounded-full" /></div>
@@ -635,16 +676,13 @@ export default function Landing() {
           <p className="text-white/70 mt-3 text-sm">Isi data anak, pilih jadwal & paket, lalu bayar DP minimal 50% atau langsung lunas. Admin akan mengonfirmasi lewat WhatsApp.</p>
           <div className="mt-7 grid sm:grid-cols-2 gap-3 max-w-lg mx-auto">
             <button onClick={() => bukaPesan()} className={`${tombolEmas} py-4 rounded-xl`}>Pesan Aqiqah Online</button>
-            <button onClick={() => setPilihOutlet({ tujuan: "chat" })} className="py-4 rounded-xl border-2 border-[#25D366] text-[#25D366] font-bold">Chat CS Aqiqah</button>
+            <a href={linkWa(`Halo Yassalam, saya ingin bertanya tentang Aqiqah di outlet ${OUTLET_LABEL[outlet]}.`)} target="_blank" rel="noopener noreferrer" className="py-4 rounded-xl border-2 border-[#25D366] text-[#25D366] font-bold">Chat CS Aqiqah</a>
           </div>
-          <div className="mt-10 grid sm:grid-cols-2 gap-4 text-left">
-            {[["Yassalam Resto Solo", "Jl. Kapten Mulyadi No.193, Solo", "0812 2266 6068"], ["Yassalam Resto Jogja", "Jl. Timoho No. 57 Yogyakarta", "0812 2266 6030"]].map(([n, a, t]) => (
-              <div key={n} className="rounded-2xl border border-[#C8973E]/25 p-5">
-                <p className="text-[#E9C77E] font-bold">{n}</p>
-                <p className="text-white/60 text-sm mt-1">{a}</p>
-                <p className="text-white/60 text-sm">{t}</p>
-              </div>
-            ))}
+          <div className="mt-10 max-w-sm mx-auto rounded-2xl border border-[#C8973E]/25 p-5 text-left">
+            <p className="text-[#E9C77E] font-bold">{OUTLET_INFO[outlet].nama}</p>
+            <p className="text-white/60 text-sm mt-1">{OUTLET_INFO[outlet].alamat}</p>
+            <p className="text-white/60 text-sm">WhatsApp Aqiqah: {OUTLET_INFO[outlet].telp}</p>
+            <Link href="/aqiqah" className="inline-block mt-3 text-xs text-[#C8973E]/70 hover:text-[#C8973E] underline underline-offset-2">Ganti outlet</Link>
           </div>
         </div>
       </section>
@@ -660,6 +698,9 @@ export default function Landing() {
           <button onClick={() => bukaPesan()} className={`${tombolEmas} flex-1 h-12 rounded-xl`}>Pesan Aqiqah</button>
         </div>
       </div>
+
+      {/* Tombol WA bantuan, sama dengan halaman reservasi; nomor CS Pre Order outlet ini */}
+      <FloatingWA nomor={WA_CS[outlet]} pesan="Halo Yassalam, saya butuh bantuan Aqiqah" posisi="bottom-24 sm:bottom-6" />
 
       {/* ===== PENAMPIL GAMBAR BESAR (katalog / desain), geser kiri-kanan ===== */}
       {lihat && sedangLihat && (
@@ -686,27 +727,6 @@ export default function Landing() {
         </div>
       )}
 
-      {/* ===== PILIH OUTLET ===== */}
-      {pilihOutlet && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center" onClick={() => setPilihOutlet(null)}>
-          <div role="dialog" aria-modal="true" aria-label="Pilih outlet" className="bg-[#1a0f07] w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-6 pb-8 text-center border-t sm:border border-[#C8973E]/30 animate-langkah" onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-end -mt-2 -mr-2">
-              <button onClick={() => setPilihOutlet(null)} aria-label="Tutup" className="w-9 h-9 rounded-full bg-white/10 text-white/80">✕</button>
-            </div>
-            <p className="italic text-[#C8973E] text-2xl font-serif -mt-3">{pilihOutlet.tujuan === "chat" ? "Chat CS Aqiqah" : "Pesan Aqiqah"}</p>
-            <p className="text-gray-400 mt-2 text-sm">Pilih outlet Yassalam terdekat</p>
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              {(["solo", "jogja"] as const).map((o) => (
-                <button key={o} onClick={() => outletDipilih(o)} className={pilihOutlet.tujuan === "chat"
-                  ? "py-5 px-2 rounded-xl border-2 border-[#25D366] text-[#25D366] font-bold active:scale-[0.98] transition"
-                  : `${tombolEmas} py-5 px-2 rounded-xl shadow-xl shadow-[#C8973E]/20 active:scale-[0.98] transition`}>
-                  {OUTLET_LABEL[o]}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

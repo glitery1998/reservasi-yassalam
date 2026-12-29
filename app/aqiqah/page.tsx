@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import Landing from "./Landing";
+import { Suspense } from "react";
+import HalamanAqiqah from "./Landing";
 
-// Halaman depan Aqiqah. Form pemesanan ada di /aqiqah/pesan?outlet=solo|jogja
-// (link lama /aqiqah?outlet=… dialihkan ke sana, lihat next.config.ts).
+// Halaman Aqiqah per outlet: /aqiqah?outlet=solo|jogja (dari beranda: Aqiqah → pilih outlet). Tanpa ?outlet tampil pilihan outlet.
+// Form pemesanan ada di /aqiqah/pesan?outlet=solo|jogja.
 const DESKRIPSI = "Paket aqiqah Yassalam Solo & Yogyakarta: nasi Mandhi, Kabuli & Kabsah dengan daging kambing dari peternakan sendiri, hangtag & stiker nama buah hati. Pesan online, paling lambat H-3.";
 
 export const metadata: Metadata = {
@@ -16,5 +17,9 @@ export const metadata: Metadata = {
 };
 
 export default function AqiqahPage() {
-  return <Landing />;
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#1a0f07]" />}>
+      <HalamanAqiqah />
+    </Suspense>
+  );
 }

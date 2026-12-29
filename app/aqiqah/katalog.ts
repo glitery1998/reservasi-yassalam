@@ -3,8 +3,14 @@
 // Gambar ada di public/katalog-aqiqah: <nama>.webp (lebar 1000 px) dan, untuk halaman katalog, <nama>-600.webp.
 
 export const OUTLET_LABEL: Record<string, string> = { solo: "Solo", jogja: "Yogyakarta" };
-// Nomor CS Pre Order per outlet (sama dengan app/api/_catatanWa.ts): pesanan Aqiqah ditangani CS Pre Order
+// Nomor CS Pre Order per outlet (sama dengan app/api/_catatanWa.ts): Aqiqah memakai nomor PO outlet masing-masing
+// (tombol WA, Chat CS, kartu outlet & form). Nomor reservasi tidak dipakai di halaman Aqiqah.
 export const WA_CS: Record<string, string> = { solo: "62818597103", jogja: "6281222666050" };
+export const OUTLET_INFO: Record<string, { nama: string; alamat: string; telp: string }> = {
+  solo: { nama: "Yassalam Resto Solo", alamat: "Jl. Kapten Mulyadi No.193, Solo", telp: "0818 597 103" },
+  jogja: { nama: "Yassalam Resto Jogja", alamat: "Jl. Timoho No. 57 Yogyakarta", telp: "0812 2266 6050" },
+};
+export const outletValid = (o: string | null): "solo" | "jogja" | null => (o === "solo" || o === "jogja" ? o : null);
 
 export const PACK = [50, 60, 70] as const;
 
