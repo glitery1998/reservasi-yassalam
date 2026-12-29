@@ -180,13 +180,13 @@ function AqiqahForm() {
   const jumlahItem = keranjang.reduce((s, b) => s + b.jumlah, 0);
 
   const kurangAnak =
-    namaAnak.trim().length < 2 ? "nama anak" :
-    !jk ? "jenis kelamin anak" :
-    namaAyah.trim().length < 2 ? "nama ayah" :
-    namaIbu.trim().length < 2 ? "nama ibu" :
+    namaAnak.trim().length < 2 ? "nama lengkap anak" :
     !tglLahir ? "tanggal lahir" :
     !jamLahir ? "jam lahir" :
-    !hitung ? "waktu lahir (tidak boleh setelah saat ini)" : "";
+    !hitung ? "waktu lahir (tidak boleh setelah saat ini)" :
+    !jk ? "jenis kelamin anak" :
+    namaAyah.trim().length < 2 ? "nama ayah" :
+    namaIbu.trim().length < 2 ? "nama ibu" : "";
   const kurangJadwal =
     !cara ? "cara terima pesanan" :
     cara === "antar" && alamat.trim().length < 10 ? "alamat pengantaran" :
@@ -369,25 +369,8 @@ function AqiqahForm() {
               <p className="text-[#8B7355] text-sm mt-1">Dari tanggal & jam lahir, sistem menghitung hari ke-7 dan jumlah kambing sesuai sunnah.</p>
             </div>
             <div>
-              <label htmlFor="anak" className={labelClass}>Nama Anak</label>
+              <label htmlFor="anak" className={labelClass}>Nama Lengkap Anak</label>
               <input id="anak" type="text" value={namaAnak} onChange={(e) => setNamaAnak(e.target.value)} placeholder="Nama lengkap anak" className={inputClass} autoComplete="off" />
-            </div>
-            <div>
-              <label className={labelClass}>Jenis Kelamin</label>
-              <div className="grid grid-cols-2 gap-3">
-                {([["L", "Laki-laki"], ["P", "Perempuan"]] as const).map(([k, t]) => (
-                  <button key={k} onClick={() => setJk(k)} className={`py-3.5 rounded-xl font-bold border-2 transition-all text-[15px] ${jk === k ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-[#FEFCF8] border-[#E8DCC8] text-[#5C3D1A]"}`}>{t}</button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label htmlFor="ayah" className={labelClass}>Nama Ayah <span className="text-[#B8A88A] normal-case tracking-normal font-normal">({jk ? binBinti(jk) : "bin/binti"})</span></label>
-              <input id="ayah" type="text" value={namaAyah} onChange={(e) => setNamaAyah(e.target.value)} placeholder="Nama ayah kandung" className={inputClass} autoComplete="off" />
-              <p className="text-xs text-[#8B7355] mt-1.5">Ditulis: <span className="font-semibold text-[#5C3D1A]">{namaLengkap}</span></p>
-            </div>
-            <div>
-              <label htmlFor="ibu" className={labelClass}>Nama Ibu</label>
-              <input id="ibu" type="text" value={namaIbu} onChange={(e) => setNamaIbu(e.target.value)} placeholder="Nama ibu kandung" className={inputClass} autoComplete="off" />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -400,6 +383,14 @@ function AqiqahForm() {
               </div>
             </div>
             {tglLahir && jamLahir && !hitung && <p className="text-sm text-[#A33A2F] font-semibold -mt-2">Waktu lahir tidak boleh setelah saat ini.</p>}
+            <div>
+              <label className={labelClass}>Jenis Kelamin</label>
+              <div className="grid grid-cols-2 gap-3">
+                {([["L", "Laki-laki"], ["P", "Perempuan"]] as const).map(([k, t]) => (
+                  <button key={k} onClick={() => setJk(k)} className={`py-3.5 rounded-xl font-bold border-2 transition-all text-[15px] ${jk === k ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-[#FEFCF8] border-[#E8DCC8] text-[#5C3D1A]"}`}>{t}</button>
+                ))}
+              </div>
+            </div>
 
             {/* Saran sunnah otomatis: ringkas, dalil dibuka lewat tombol */}
             {(hitung || jk) && (
@@ -418,6 +409,19 @@ function AqiqahForm() {
                 {hitung?.dekatMaghrib && <p className="text-xs text-[#7A4A0A] mt-1">Jam lahir dekat waktu Maghrib, mohon cocokkan dengan jadwal sholat setempat.</p>}
               </div>
             )}
+          </div>
+
+          <div className={kartu}>
+            <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Data Orang Tua</h2>
+            <div>
+              <label htmlFor="ayah" className={labelClass}>Nama Ayah <span className="text-[#B8A88A] normal-case tracking-normal font-normal">({jk ? binBinti(jk) : "bin/binti"})</span></label>
+              <input id="ayah" type="text" value={namaAyah} onChange={(e) => setNamaAyah(e.target.value)} placeholder="Nama ayah kandung" className={inputClass} autoComplete="off" />
+              <p className="text-xs text-[#8B7355] mt-1.5">Ditulis: <span className="font-semibold text-[#5C3D1A]">{namaLengkap}</span></p>
+            </div>
+            <div>
+              <label htmlFor="ibu" className={labelClass}>Nama Ibu</label>
+              <input id="ibu" type="text" value={namaIbu} onChange={(e) => setNamaIbu(e.target.value)} placeholder="Nama ibu kandung" className={inputClass} autoComplete="off" />
+            </div>
           </div>
 
           {galat && <p role="alert" className="text-sm font-semibold text-[#A33A2F] bg-[#FAEAE7] rounded-xl p-3">{galat}</p>}
