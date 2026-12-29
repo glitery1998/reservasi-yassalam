@@ -83,6 +83,7 @@ export default function StatusPreOrderPage() {
                 {a.namaIbu && <p className="text-[#8B7355]">Ibu: {a.namaIbu}</p>}
                 <p className="text-[#8B7355]">{a.jenisKelamin === "L" ? "Laki-laki" : "Perempuan"} · lahir {tanggalPanjang(a.tanggalLahir)}, {a.jamLahir.replace(":", ".")}{a.setelah_maghrib ? " (setelah Maghrib)" : ""}</p>
                 {a.hari_ketujuh && <p className="text-[#8B7355]">Hari ke-7: <span className="font-semibold text-[#5C3D1A]">{tanggalPanjang(a.hari_ketujuh)}</span></p>}
+                {a.tanggalPotong && <p className="text-[#8B7355]">Disembelih: <span className="font-semibold text-[#5C3D1A]">{tanggalPanjang(a.tanggalPotong)}</span>{a.tanggalPotong === a.hari_ketujuh ? " (hari ke-7)" : ""}</p>}
               </>
             ) : (
               <p className="text-[#5C3D1A]">{ringkasanAnak}</p>

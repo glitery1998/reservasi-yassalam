@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
   if (jenis === "aqiqah") {
     const a = (body.aqiqah && typeof body.aqiqah === "object" ? body.aqiqah : {}) as Record<string, unknown>;
     const jk = a.jenisKelamin === "L" || a.jenisKelamin === "P" ? a.jenisKelamin : null;
-    aqiqah = { namaAnak: teks(a.namaAnak, 80), jenisKelamin: jk ?? "L", namaAyah: teks(a.namaAyah, 80), namaIbu: teks(a.namaIbu, 80), tanggalLahir: String(a.tanggalLahir || ""), jamLahir: String(a.jamLahir || "") };
+    aqiqah = { namaAnak: teks(a.namaAnak, 80), jenisKelamin: jk ?? "L", namaAyah: teks(a.namaAyah, 80), namaIbu: teks(a.namaIbu, 80), tanggalLahir: String(a.tanggalLahir || ""), jamLahir: String(a.jamLahir || ""), tanggalPotong: String(a.tanggalPotong || "") };
     if (aqiqah.namaAnak.length < 2) return fail("Nama anak wajib diisi");
     if (!jk) return fail("Pilih jenis kelamin anak");
     if (aqiqah.namaAyah.length < 2) return fail("Nama ayah wajib diisi");
@@ -91,10 +91,18 @@ export async function POST(req: NextRequest) {
   const label = jenis === "aqiqah" ? "Pesanan Aqiqah" : "Pre Order";
   const hariIni = todayJakarta();
   if (tanggal < addDays(hariIni, minHari)) {
-    if (jenis === "aqiqah") return fail(`Pesanan Aqiqah paling lambat H-${minHari} sebelum acara (paling cepat ${formatTanggal(addDays(hariIni, minHari))})`);
+    if (jenis === "aqiqah") return fail(`Pesanan Aqiqah paling lambat H-${minHari} sebelum diambil/diantar (paling cepat ${formatTanggal(addDays(hariIni, minHari))})`);
     return fail(minHari <= 1 ? `${label} paling cepat untuk besok` : `${label} paling cepat ${minHari} hari lagi`);
   }
   if (tanggal > addDays(hariIni, maxHari)) return fail(`${label} paling jauh ${maxHari} hari ke depan`);
+  // Tanggal penyembelihan terpisah dari tanggal ambil/antar: paling lambat sehari sebelum ambil/antar (masakan diterima paling cepat besoknya)
+  if (aqiqah) {
+    const potong = aqiqah.tanggalPotong ?? "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(potong)) return fail("Tanggal penyembelihan wajib diisi");
+    if (potong < aqiqah.tanggalLahir) return fail("Tanggal penyembelihan tidak boleh sebelum tanggal lahir");
+    if (potong < addDays(hariIni, minHari - 1)) return fail(`Penyembelihan paling cepat ${formatTanggal(addDays(hariIni, minHari - 1))}`);
+    if (potong > addDays(tanggal, -1)) return fail(`Penyembelihan paling lambat sehari sebelum ${cara === "antar" ? "diantar" : "diambil"} (paling lambat ${formatTanggal(addDays(tanggal, -1))})`);
+  }
 
   // Jam buka-tutup sesuai hari tanggal ambil (Senin–Kamis / Jum'at–Minggu)
   const jamHari = jamPadaTanggal(jadwalDari(set, outlet), tanggal);
@@ -242,7 +250,8 @@ export async function POST(req: NextRequest) {
     ? `Aqiqah: ${aqiqah.namaAnak} ${binBinti(aqiqah.jenisKelamin)} ${aqiqah.namaAyah} (${aqiqah.jenisKelamin === "L" ? "laki-laki" : "perempuan"})\n` +
       `Ibu: ${aqiqah.namaIbu}\n` +
       `Lahir: ${tanggalPanjang(aqiqah.tanggalLahir)}, ${aqiqah.jamLahir}${hitung.setelahMaghrib ? " (setelah Maghrib)" : ""}\n` +
-      `Hari ke-7: ${tanggalPanjang(hitung.hariKetujuh)}\n`
+      `Hari ke-7: ${tanggalPanjang(hitung.hariKetujuh)}\n` +
+      (aqiqah.tanggalPotong ? `Disembelih: ${tanggalPanjang(aqiqah.tanggalPotong)}${aqiqah.tanggalPotong === hitung.hariKetujuh ? " (hari ke-7)" : ""}\n` : "")
     : "";
   const pesanPelanggan =
     `Assalamu'alaikum ${nama},\n\nTerima kasih, ${label} Anda di Yassalam ${OUTLET_LABEL[outlet]} sudah kami terima.\n\n` +
