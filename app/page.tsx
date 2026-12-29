@@ -684,6 +684,10 @@ export default function Home() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [tables, setTables] = useState<Table[]>([]);
   const [areasData, setAreasData] = useState<AreaData[]>([]);
+  // Outlet asal areasData, dan outlet yang areanya gagal dimuat setelah semua percobaan ulang
+  const [areasDari, setAreasDari] = useState<string | null>(null);
+  const [areasGagal, setAreasGagal] = useState<string | null>(null);
+  const [muatUlangArea, setMuatUlangArea] = useState(0);
 
   // Meja yang tersedia untuk step 2
   const [availableTables, setAvailableTables] = useState<Table[]>([]);
@@ -810,26 +814,49 @@ export default function Home() {
   // Fetch data outlet (+ dengar perubahan realtime dari admin)
   useEffect(() => {
     if (!outlet) return;
+    let batal = false;
+    let jedaUlang: ReturnType<typeof setTimeout> | undefined;
+    let dapatMeja = false;
+    let dapatArea = false;
 
-    function fetchTablesAndAreas() {
-      supabase.from("Tables")
-        .select("Id, outlet, nomor_meja, nama_meja, kapasitas, posisi, status, foto_url, dp_minimum, kapasitas_minimum, minimum_transaksi, deskripsi")
-        .eq("outlet", outlet).order("nomor_meja").then(({ data }) => setTables(data || []));
-      supabase.from("Areas")
-        .select("Id, outlet, nama, slug, deskripsi, urutan")
-        .eq("outlet", outlet).order("urutan").then(({ data }) => setAreasData(data || []));
+    // Gagal memuat (sinyal putus / server sibuk): data yang sudah tampil tidak dikosongkan, dicoba lagi otomatis 2x
+    // (jeda 1,5 dtk lalu 3 dtk). Koneksi putus sudah dicoba ulang supabase-js sendiri (3x, ±7 dtk) di tiap percobaan.
+    // Baru setelah semua percobaan gagal, pesan gagal + tombol Coba lagi ditampilkan.
+    function fetchTablesAndAreas(percobaan = 0) {
+      clearTimeout(jedaUlang);
+      Promise.all([
+        supabase.from("Tables")
+          .select("Id, outlet, nomor_meja, nama_meja, kapasitas, posisi, status, foto_url, dp_minimum, kapasitas_minimum, minimum_transaksi, deskripsi")
+          .eq("outlet", outlet).order("nomor_meja"),
+        supabase.from("Areas")
+          .select("Id, outlet, nama, slug, deskripsi, urutan")
+          .eq("outlet", outlet).order("urutan"),
+      ]).then(([meja, area]) => {
+        if (batal) return;
+        if (!meja.error) { dapatMeja = true; setTables(meja.data || []); }
+        if (!area.error) { dapatArea = true; setAreasData(area.data || []); setAreasDari(outlet); setAreasGagal(null); }
+        if (meja.error || area.error) cobaLagi(percobaan);
+      }, () => { if (!batal) cobaLagi(percobaan); });
+    }
+    function cobaLagi(percobaan: number) {
+      if (percobaan < 2) {
+        jedaUlang = setTimeout(() => fetchTablesAndAreas(percobaan + 1), 1500 * 2 ** percobaan);
+        return;
+      }
+      if (!dapatMeja) setTables([]);
+      if (!dapatArea) setAreasGagal(outlet);
     }
 
     fetchTablesAndAreas();
 
     const channel = supabase
       .channel(`public-tables-areas-${outlet}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "Tables", filter: `outlet=eq.${outlet}` }, fetchTablesAndAreas)
-      .on("postgres_changes", { event: "*", schema: "public", table: "Areas", filter: `outlet=eq.${outlet}` }, fetchTablesAndAreas)
+      .on("postgres_changes", { event: "*", schema: "public", table: "Tables", filter: `outlet=eq.${outlet}` }, () => fetchTablesAndAreas())
+      .on("postgres_changes", { event: "*", schema: "public", table: "Areas", filter: `outlet=eq.${outlet}` }, () => fetchTablesAndAreas())
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
-  }, [outlet]);
+    return () => { batal = true; clearTimeout(jedaUlang); supabase.removeChannel(channel); };
+  }, [outlet, muatUlangArea]);
   useEffect(() => {
     if (showWelcome || showForm) return;
     const sudahLihatTutorial = typeof window !== "undefined" && localStorage.getItem("yassalam_tour_done");
@@ -2007,7 +2034,17 @@ useEffect(() => {
             <p className="text-[#C8973E]/40 mt-2">━━ ✦ ━━</p>
             <p className="text-[#8B7355] mt-3 max-w-lg mx-auto text-sm">Klik area untuk melihat foto-foto suasananya</p>
           </div>
-          {areasData.length === 0 ? (
+          {areasDari !== outlet ? (
+            areasGagal === outlet ? (
+              <div className="text-center">
+                <p className="text-[#8B7355] text-sm">Foto area gagal dimuat. Periksa sinyal internet Anda.</p>
+                <button onClick={() => { setAreasGagal(null); setMuatUlangArea((n) => n + 1); }}
+                  className="mt-3 px-5 py-2.5 rounded-xl border-2 border-[#C8973E]/40 text-[#A67B2E] font-semibold text-sm">Coba lagi</button>
+              </div>
+            ) : (
+              <p className="text-center text-[#B8A88A] text-sm">Memuat area…</p>
+            )
+          ) : areasData.length === 0 ? (
             <p className="text-center text-[#B8A88A] text-sm">Belum ada area terdaftar untuk outlet ini.</p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
