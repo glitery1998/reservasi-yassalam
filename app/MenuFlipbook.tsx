@@ -6,7 +6,7 @@ import HTMLFlipBook from "react-pageflip";
 export const TOTAL_PAGES = 35;
 // Ganti setiap kali gambar halaman menu diperbarui. Nama berkas tetap sama (menu-01 ... menu-35), jadi tanpa penanda versi
 // ini peramban pengunjung lama bisa menampilkan campuran halaman lama dan baru sampai 1 hari (lihat next.config.ts).
-const VERSI_MENU = "2026-12-23";
+const VERSI_MENU = "2026-12-30";
 /** Gambar halaman menu, dipakai juga oleh /buku-menu */
 // WebP (sekitar 40% lebih kecil dari JPG aslinya; JPG tetap disimpan untuk gambar pratinjau link)
 export const halamanMenu = () =>
