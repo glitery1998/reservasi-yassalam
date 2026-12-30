@@ -140,11 +140,12 @@ function WelcomeSplash({
   }, [slideIndex, slides.length, setSlideIndex]);
 
   function handleOutletPicked(outletValue: string) {
+    // Aqiqah & Pre Order: pilihan outlet dibiarkan tampil sampai halaman barunya siap (dulu ditutup di sini, sehingga
+    // tombol awal beranda sempat muncul lagi dan layar terlihat berkedip)
     if (pendingAction === "reservasi") { onReservasi(outletValue); }
     // Aqiqah: seperti reservasi, outlet dipilih dulu lalu masuk halaman Aqiqah outlet itu
     else if (pendingAction === "aqiqah") { router.push(`/aqiqah?outlet=${outletValue}`); }
     else if (pendingAction === "preorder") { void siapkanDataPo(outletValue); router.push(`/pre-order?outlet=${outletValue}`); }
-    setPendingAction(null);
   }
 
   return (
@@ -170,7 +171,7 @@ function WelcomeSplash({
             </p>
             <div className="mt-10 grid grid-cols-3 gap-3 sm:gap-4 animate-fadeInUp" style={{ animationDelay: "0.4s" }}>
               <button onClick={() => setPendingAction("reservasi")} className="py-4 px-2 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] hover:from-[#D4A44A] hover:to-[#B8892E] text-white font-bold text-sm sm:text-base transition-all active:scale-[0.98] shadow-xl shadow-[#C8973E]/20 tracking-wide">Reservasi</button>
-              <button onClick={() => setPendingAction("aqiqah")} className="py-4 px-2 rounded-xl border-2 border-[#C8973E] text-[#C8973E] font-bold text-sm sm:text-base hover:bg-[#C8973E] hover:text-white transition-all active:scale-[0.98] tracking-wide">Aqiqah</button>
+              <button onClick={() => { setPendingAction("aqiqah"); void import("./aqiqah/Landing").catch(() => {}); /* kode halaman diunduh selagi memilih outlet */ }} className="py-4 px-2 rounded-xl border-2 border-[#C8973E] text-[#C8973E] font-bold text-sm sm:text-base hover:bg-[#C8973E] hover:text-white transition-all active:scale-[0.98] tracking-wide">Aqiqah</button>
               <button onClick={() => pilihPesanan("preorder")} className="py-4 px-2 rounded-xl border-2 border-[#C8973E] text-[#C8973E] font-bold text-sm sm:text-base hover:bg-[#C8973E] hover:text-white transition-all active:scale-[0.98] tracking-wide">Pre Order</button>
             </div>
           </>

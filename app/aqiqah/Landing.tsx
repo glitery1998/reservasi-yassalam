@@ -10,7 +10,7 @@ import FloatingWA from "../FloatingWA";
 import { siapkanDataPo, todayJakarta } from "../pre-order/dataPo";
 import { hitungHariKetujuh, kambingSunnah, tanggalPanjang } from "./sunnah";
 import type { JenisKelamin } from "./sunnah";
-import { DESAIN, HARGA_MULAI, KATALOG, OUTLET_LABEL, PACK, PAKET, SLIDE_NASI, WA_CS, fotoDesain, fotoKatalog, outletValid, srcSetKatalog } from "./katalog";
+import { DESAIN, HARGA_MULAI, KATALOG, OUTLET_LABEL, PACK, PAKET, SLIDE_NASI, WA_CS, fotoDesain, fotoKatalog, outletValid, pola, srcSetKatalog } from "./katalog";
 import type { KendaliBuku } from "./KatalogFlipbook";
 
 // Halaman Aqiqah per outlet (/aqiqah?outlet=solo|jogja), alurnya seperti reservasi: dari beranda pilih Aqiqah → pilih outlet →
@@ -21,10 +21,14 @@ const KatalogFlipbook = dynamic(() => import("./KatalogFlipbook"), { ssr: false 
 
 const rp = (n: number) => "Rp " + n.toLocaleString("id-ID");
 const jt = (n: number) => (n / 1e6).toLocaleString("id-ID", { maximumFractionDigits: 2 }) + " jt";
-const POLA = "url(\"data:image/svg+xml,%3Csvg width='80' height='80' viewBox='0 0 80 80' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M40 10L50 25H30L40 10ZM40 70L30 55H50L40 70ZM10 40L25 30V50L10 40ZM70 40L55 50V30L70 40Z' fill='%23C8973E'/%3E%3Ccircle cx='40' cy='40' r='8' fill='none' stroke='%23C8973E' stroke-width='1'/%3E%3C/svg%3E\")";
-const pola = { backgroundImage: POLA, backgroundSize: "80px 80px" };
 // Sama dengan pembuka halaman awal: 3 gradasi gelap bergantian + efek zoom pelan
 const GRADASI = ["from-[#2a1a0e] via-[#3a2415] to-[#1a0f07]", "from-[#3a2a12] via-[#4a3018] to-[#241608]", "from-[#241a10] via-[#3a2818] to-[#150c05]"];
+
+/** Gradasi yang sedang tampil di beranda (disimpan app/page.tsx), supaya latar tidak melompat saat pindah halaman.
+    Aman di useState: halaman ini memakai useSearchParams, jadi hanya digambar di peramban. */
+const gradasiBeranda = () => {
+  try { return (Number(sessionStorage.getItem("yassalam_slide_index")) || 0) % GRADASI.length; } catch { return 0; }
+};
 
 type Lihat = { src: string; srcSet?: string; judul: string; paket?: boolean };
 type Penampil = { daftar: Lihat[]; ke: number } | null;
@@ -86,7 +90,7 @@ export default function HalamanAqiqah() {
 /** Tanpa outlet (link langsung /aqiqah): pilih outlet dulu, tampilannya sama dengan pilihan outlet di beranda */
 function PilihOutletAqiqah() {
   const router = useRouter();
-  const [gradasiKe, setGradasiKe] = useState(0);
+  const [gradasiKe, setGradasiKe] = useState(gradasiBeranda);
   useEffect(() => {
     router.prefetch("/aqiqah?outlet=solo");
     router.prefetch("/aqiqah?outlet=jogja");
@@ -129,7 +133,7 @@ function PilihOutletAqiqah() {
 
 function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
   const router = useRouter();
-  const [gradasiKe, setGradasiKe] = useState(0);
+  const [gradasiKe, setGradasiKe] = useState(gradasiBeranda);
   const [lihat, setLihat] = useState<Penampil>(null);
   const [jkDesain, setJkDesain] = useState<JenisKelamin>("L");
   const [nasiKe, setNasiKe] = useState(0);
@@ -229,16 +233,16 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
         </Link>
         <div className="relative text-center px-6 max-w-2xl z-10">
           <Image src="/logo.PNG" alt="Yassalam" width={150} height={150} priority style={{ height: "auto" }} className="mx-auto drop-shadow-2xl animate-fadeInUp" />
-          <p className="text-[#C8973E]/40 mt-5 text-sm tracking-[0.5em]">━━━ ✦ ━━━</p>
-          <h1 className="italic text-[#C8973E] mt-5 text-3xl font-serif">Aqiqah Yassalam</h1>
-          <p className="text-[#E9C77E]/90 mt-2 text-sm tracking-wide">Rayakan Aqiqah Istimewa Ala Resto Timur Tengah</p>
-          <p className="text-gray-400 mt-4 max-w-md mx-auto text-sm leading-relaxed">Layanan catering aqiqah siap saji dengan hidangan khas timur tengah yang diolah dengan bumbu rempah pilihan serta pemilihan daging kambing kualitas terbaik dari peternakan sendiri.</p>
-          <div className="mt-9 grid grid-cols-3 gap-2.5 sm:gap-3 max-w-lg mx-auto">
+          <p className="text-[#C8973E]/40 mt-5 text-sm tracking-[0.5em] animate-fadeInUp" style={{ animationDelay: "0.2s" }}>━━━ ✦ ━━━</p>
+          <h1 className="italic text-[#C8973E] mt-5 text-3xl font-serif animate-fadeInUp" style={{ animationDelay: "0.3s" }}>Aqiqah Yassalam</h1>
+          <p className="text-[#E9C77E]/90 mt-2 text-sm tracking-wide animate-fadeInUp" style={{ animationDelay: "0.35s" }}>Rayakan Aqiqah Istimewa Ala Resto Timur Tengah</p>
+          <p className="text-gray-400 mt-4 max-w-md mx-auto text-sm leading-relaxed animate-fadeInUp" style={{ animationDelay: "0.4s" }}>Layanan catering aqiqah siap saji dengan hidangan khas timur tengah yang diolah dengan bumbu rempah pilihan serta pemilihan daging kambing kualitas terbaik dari peternakan sendiri.</p>
+          <div className="mt-9 grid grid-cols-3 gap-2.5 sm:gap-3 max-w-lg mx-auto animate-fadeInUp" style={{ animationDelay: "0.5s" }}>
             <button onClick={() => bukaPesan()} className={`${tombolEmas} px-2 sm:px-4 py-4 rounded-xl text-sm sm:text-base shadow-xl shadow-[#C8973E]/20 whitespace-nowrap active:scale-[0.98] transition`}>Pesan Aqiqah</button>
             <a href="#paket" onClick={(e) => gulirKe(e, "paket")} className="px-2 sm:px-4 py-4 rounded-xl border-2 border-[#C8973E]/40 text-[#C8973E] font-semibold text-sm sm:text-base whitespace-nowrap">Lihat Paket</a>
             <a href="#hitung" onClick={(e) => gulirKe(e, "hitung")} className="px-2 sm:px-4 py-4 rounded-xl border-2 border-[#C8973E]/40 text-[#C8973E] font-semibold text-sm sm:text-base whitespace-nowrap">Hari ke-7</a>
           </div>
-          <p className="mt-5 text-xs text-white/45">Yassalam {OUTLET_LABEL[outlet]} · Paket mulai <b className="text-[#E9C77E]">{rp(HARGA_MULAI)}</b> · pesan paling lambat H-3</p>
+          <p className="mt-5 text-xs text-white/45 animate-fadeInUp" style={{ animationDelay: "0.6s" }}>Yassalam {OUTLET_LABEL[outlet]} · Paket mulai <b className="text-[#E9C77E]">{rp(HARGA_MULAI)}</b> · pesan paling lambat H-3</p>
         </div>
         <div className="absolute bottom-6 left-1/2 -translate-x-1/2 animate-bounce z-10" aria-hidden>
           <div className="w-6 h-10 border-2 border-[#C8973E]/30 rounded-full flex justify-center pt-2"><div className="w-1.5 h-3 bg-[#C8973E]/50 rounded-full" /></div>

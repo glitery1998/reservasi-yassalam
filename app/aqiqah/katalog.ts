@@ -59,3 +59,7 @@ export const DESAIN = [
   { kunci: "dus", berkas: "stiker-dus", judul: "Stiker dus" },
 ] as const;
 export const fotoDesain = (berkas: string, jk: "L" | "P") => `/katalog-aqiqah/${berkas}-${jk === "L" ? "laki" : "perempuan"}.webp`;
+
+/** Pola latar gelap (sama dengan beranda) */
+const POLA = "url(\"data:image/svg+xml,%3Csvg width='80' height='80' viewBox='0 0 80 80' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M40 10L50 25H30L40 10ZM40 70L30 55H50L40 70ZM10 40L25 30V50L10 40ZM70 40L55 50V30L70 40Z' fill='%23C8973E'/%3E%3Ccircle cx='40' cy='40' r='8' fill='none' stroke='%23C8973E' stroke-width='1'/%3E%3C/svg%3E\")";
+export const pola = { backgroundImage: POLA, backgroundSize: "80px 80px" };
