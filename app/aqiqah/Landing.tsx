@@ -55,9 +55,9 @@ const BARIS: [string, Sel[]][] = [
 
 const LANGKAH = [
   ["Isi data anak", "Nama, tanggal & jam lahir, jenis kelamin, nama ayah & ibu. Hari ke-7 dihitung otomatis."],
-  ["Pilih jadwal", "Ambil di outlet atau diantar (jam antar pukul 10.00–15.00). Pesan paling lambat H-3."],
+  ["Pilih jadwal", "Senin–Sabtu, ambil di outlet atau diantar (jam antar pukul 10.00–15.00). Pesan paling lambat H-3."],
   ["Pilih paket", "Pilih paket, jumlah pack & jenis nasi. Sistem mengingatkan jumlah kambing sesuai sunnah."],
-  ["Bayar DP / lunas", "DP minimal 50% atau langsung lunas lewat transfer, lalu unggah foto bukti transfer."],
+  ["Cek pratinjau & bayar", "Lihat dulu pesanan dan hangtag/stiker bertuliskan nama ananda. DP minimal 50% atau langsung lunas lewat transfer, lalu unggah foto bukti transfer."],
   ["Konfirmasi admin", "Admin mengecek pembayaran dan mengabari lewat WhatsApp. Status pesanan bisa dicek kapan saja."],
 ];
 
@@ -600,7 +600,7 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
               ["Satu paket untuk berapa ekor kambing?", "1 paket = 1 ekor kambing. Sunnahnya anak laki-laki 2 ekor (2 paket) dan anak perempuan 1 ekor (1 paket)."],
               ["Bagaimana kalau hari ke-7 sudah lewat?", "Aqiqah tetap boleh dilaksanakan setelahnya menurut banyak ulama, antara lain mazhab Syafi’i."],
               ["Berapa DP-nya? Boleh langsung lunas?", "DP minimal 50% dari total harga, dibayar lewat transfer saat memesan. Boleh juga langsung bayar lunas."],
-              ["Apakah bisa diantar?", "Bisa, diantar tepat waktu sampai depan rumah. Jam antar bisa dipilih antara pukul 10.00–15.00. Ongkos kirim dikonfirmasi admin lewat WhatsApp."],
+              ["Apakah bisa diantar?", "Bisa, diantar tepat waktu sampai depan rumah. Pengantaran hari Senin–Sabtu, jamnya bisa dipilih antara pukul 10.00–15.00. Ongkos kirim dikonfirmasi admin lewat WhatsApp."],
               ["Apa itu hangtag dan stiker nama bayi?", <>Kartu atau stiker berisi nama buah hati, tanggal lahir, doa, dan nama orang tua yang dipasang di setiap kotak. Warnanya biru untuk anak laki-laki dan merah muda untuk anak perempuan. Contoh desainnya ada di bagian <a href="#hangtag" onClick={(e) => gulirKe(e, "hangtag")} className="underline text-[#A67B2E]">Hangtag, Stiker & Sertifikat</a>.</>],
               ["Apakah ada dokumentasi pemotongan?", "Ada. Setiap pemotongan hewan aqiqah didokumentasikan."],
               ["Kepala dan jeroannya diolah?", "Ya, bagian kepala dan jeroan diolah sesuai menu yang dipilih (krengsengan atau sambal goreng) & dikemas terpisah."],

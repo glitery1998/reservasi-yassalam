@@ -94,6 +94,11 @@ export function ekorPaket(nama: string, deskripsi?: string | null, varianNama?: 
 /** SOP Yassalam: pesanan aqiqah paling lambat H-3 sebelum acara (bisa diubah lewat AppSettings aqiqah_min_hari) */
 export const AQIQAH_MIN_HARI = 3;
 
+/** Aqiqah tidak dilayani hari Minggu, baik diambil maupun diantar */
+export const hariMinggu = (iso: string) => new Date(iso + "T00:00:00Z").getUTCDay() === 0;
+/** Jam pengantaran Aqiqah (menit sejak 00:00): 10.00–15.00. Pengambilan di outlet mengikuti jam buka outlet. */
+export const JAM_ANTAR_AQIQAH = { buka: 10 * 60, tutup: 15 * 60 };
+
 /** Kategori menu POS yang berisi paket aqiqah */
 export const kategoriAqiqah = (namaKategori: string) => /aqiqah|akikah|aqiqoh/i.test(namaKategori);
 

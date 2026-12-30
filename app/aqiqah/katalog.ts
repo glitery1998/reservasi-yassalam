@@ -30,6 +30,12 @@ export const PAKET: PaketKatalog[] = [
     isi: ["Nasi Mandhi / Kabuli / Kabsah beras basmati", "Daging Kambing", "Acar + Sambal + Garlic Mayo", "Air Mineral 330 ml", "Buah Apel Fuji", "Exclusive Packaging (include nampan personal)", "Hangtag Nama Bayi & Doa Aqiqah + Alat Makan", "Krengsengan / sambel goreng (pilih salah satu)"] },
 ];
 
+/** Paket katalog dari nama paket di POS ("Aqiqah Reguler Package Lokal" → reguler-lokal); undefined bila bukan salah satu paket katalog */
+export function paketDariNama(nama: string): PaketKatalog | undefined {
+  const id = /regul/i.test(nama) ? (/basmati/i.test(nama) ? "reguler-basmati" : "reguler-lokal") : /zen|mumtaz|laziz|exclusive/i.exec(nama)?.[0].toLowerCase();
+  return PAKET.find((p) => p.id === id);
+}
+
 export const HARGA_MULAI = Math.min(...PAKET.map((p) => p.harga[0]));
 
 /** [nama berkas, judul]: 15 halaman, urutan sama dengan PDF (hal. 4, 6, 8, 10, 12, 14 = poster paket) */

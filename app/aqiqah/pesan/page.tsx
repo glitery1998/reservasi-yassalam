@@ -5,22 +5,25 @@ import Image from "next/image";
 import { ATURAN_AWAL, dataPoSiap, hargaMulai, jamAmbilPada, menitDari, pilihanPaket, siapkanDataPo, todayJakarta } from "../../pre-order/dataPo";
 import type { DataPo, Libur, Opsi, Paket } from "../../pre-order/dataPo";
 import { perkecilGambar } from "../../pre-order/perkecilGambar";
-import { AQIQAH_MIN_HARI, DALIL, binBinti, ekorPaket, hitungHariKetujuh, kambingSunnah, ortuCetak, tambahHari, tanggalPanjang, teksAnakKe } from "../sunnah";
+import { AQIQAH_MIN_HARI, DALIL, JAM_ANTAR_AQIQAH, binBinti, ekorPaket, hariMinggu, hitungHariKetujuh, kambingSunnah, ortuCetak, tambahHari, tanggalPanjang, teksAnakKe } from "../sunnah";
 import type { HitungAqiqah, JenisKelamin } from "../sunnah";
-import { OUTLET_LABEL, WA_CS } from "../katalog";
+import { OUTLET_LABEL, WA_CS, paketDariNama } from "../katalog";
+import Kalender from "./Kalender";
+import PratinjauDesain from "./PratinjauDesain";
 import FloatingWA from "../../FloatingWA";
 
 // Pesan Aqiqah online (/aqiqah/pesan?outlet=solo|jogja, dibuka dari halaman depan /aqiqah): alurnya sama dengan Pre Order
-// (data → paket → DP + bukti transfer), pesanan masuk ke tablet POS (PO Online) dan WhatsApp CS Pre Order.
+// (data anak → jadwal → paket → pratinjau pesanan & hangtag/stiker → DP + bukti transfer), pesanan masuk ke tablet POS (PO Online) dan WhatsApp CS Pre Order.
 // Paket diambil dari kategori "Aqiqah" di backoffice POS (lihat dataPo.ts).
 // Isian awal dari "Hitung Hari ke-7" di halaman depan: ?lahir=YYYY-MM-DD&jam=HH:MM&jk=L|P
 
 type Baris = { key: string; menuId: number; nama: string; varianId: number | null; varianLainIds: number[]; varianNama: string | null; addonIds: number[]; addonNama: string[]; satuan: number; jumlah: number; catatan: string; ekor: number };
-type Saran = { status: "tepat" | "lewat" | "dekat" | "libur" | "jauh"; tanggal: string | null };
+type Saran = { status: "tepat" | "lewat" | "dekat" | "libur" | "minggu" | "jauh"; tanggal: string | null };
 
 const rp = (n: number) => "Rp " + Math.round(n).toLocaleString("id-ID");
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const jamTeks = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}.${String(m % 60).padStart(2, "0")}`;
 const tglPendek = (iso: string) => {
   const d = new Date(iso + "T00:00:00Z");
   return `${HARI[d.getUTCDay()]}, ${d.getUTCDate()} ${BULAN[d.getUTCMonth()]}`;
@@ -32,7 +35,7 @@ const jamSekarangJakarta = () => new Date().toLocaleTimeString("en-GB", { timeZo
 // Foto bukti transfer tidak bisa disimpan peramban, jadi perlu dipilih lagi.
 const KUNCI_ISIAN = "yassalam_isian_aqiqah";
 type Isian = {
-  outlet: string; dariDepan: string; langkah: 1 | 2 | 3 | 4; namaAnak: string; jk: JenisKelamin | ""; anakKe: string; namaAyah: string; namaIbu: string; namaOrtu: string;
+  outlet: string; dariDepan: string; langkah: 1 | 2 | 3 | 4 | 5; namaAnak: string; jk: JenisKelamin | ""; anakKe: string; namaAyah: string; namaIbu: string; namaOrtu: string;
   tglLahir: string; jamLahir: string; tanggal: string; tanggalDipilih: boolean; jam: string; cara: "ambil" | "antar" | ""; alamat: string; keranjang: Baris[];
   nama: string; wa: string; catatan: string; dpMode: "50" | "lunas" | "lain"; dpLain: string; pengirim: string;
 };
@@ -55,10 +58,7 @@ function AqiqahForm() {
 
   const dariDepan = ["lahir", "jam", "jk"].some((k) => params.get(k)) ? ["lahir", "jam", "jk"].map((k) => params.get(k) ?? "").join("|") : "";
   const [simpan] = useState(() => bacaIsian(outlet, dariDepan));
-  const [langkah, setLangkah] = useState<1 | 2 | 3 | 4>(simpan.langkah ?? 1);
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [langkah]);
+  const [langkahPilih, setLangkah] = useState<1 | 2 | 3 | 4 | 5>(simpan.langkah ?? 1);
   // Data yang sudah disiapkan beranda (saat tombol Aqiqah ditekan) langsung dipakai, tanpa "Memuat paket…"
   const [awal] = useState(() => (outlet ? dataPoSiap(outlet) : null));
   const [loading, setLoading] = useState(!awal);
@@ -121,6 +121,32 @@ function AqiqahForm() {
   const [galat, setGalat] = useState("");
   const [tersalin, setTersalin] = useState(false);
 
+  const hariIni = todayJakarta();
+  const tglMin = tambahHari(hariIni, batasHari.min);
+  const tglMax = tambahHari(hariIni, batasHari.max);
+  const liburPada = (t: string) => libur.find((l) => l.tanggal_mulai <= t && l.tanggal_selesai >= t);
+  const tanggalTutup = (t: string) => hariMinggu(t) || !!liburPada(t);
+  // Tanggal pertama yang benar-benar bisa dipilih (H-3 bisa jatuh di hari Minggu / libur)
+  let tglCepat = tglMin;
+  while (tglCepat < tglMax && tanggalTutup(tglCepat)) tglCepat = tambahHari(tglCepat, 1);
+  // Diantar: 10.00–15.00 (dan tidak di luar jam buka outlet); diambil: jam buka outlet
+  const jamTersedia = (t: string, c: string) => {
+    const b = jamAmbilPada(aturan, t);
+    return c === "antar" ? { buka: Math.max(b.buka, JAM_ANTAR_AQIQAH.buka), tutup: Math.min(b.tutup, JAM_ANTAR_AQIQAH.tutup) } : b;
+  };
+  const jamBolehPada = (t: string, j: string, c: string = cara) => { const m = menitDari(j); const b = jamTersedia(t, c); return m !== null && m >= b.buka && m <= b.tutup; };
+  const jamBoleh = (j: string) => jamBolehPada(tanggal, j);
+  const kurangJadwal =
+    !cara ? "cara terima pesanan" :
+    cara === "antar" && alamat.trim().length < 10 ? "alamat pengantaran" :
+    !tanggal || tanggal < tglMin || tanggal > tglMax || tanggalTutup(tanggal) ? "tanggal" :
+    !jam || !jamBoleh(jam) ? "jam" : "";
+  // Jadwal yang tersimpan bisa jadi tidak berlaku lagi (mis. sudah lewat H-3): kembali ke langkah Jadwal sebelum pelanggan membayar
+  const langkah = !loading && langkahPilih > 2 && kurangJadwal ? 2 : langkahPilih;
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [langkah]);
+
   const terkirim = useRef(false);
   useEffect(() => {
     if (!outlet || terkirim.current) return;
@@ -162,14 +188,7 @@ function AqiqahForm() {
     setPercobaan((n) => n + 1);
   };
 
-  const hariIni = todayJakarta();
-  const tglMin = tambahHari(hariIni, batasHari.min);
-  const tglMax = tambahHari(hariIni, batasHari.max);
-  const liburPada = (t: string) => libur.find((l) => l.tanggal_mulai <= t && l.tanggal_selesai >= t);
-  const liburTerpilih = tanggal ? liburPada(tanggal) : undefined;
-  const jamBolehPada = (t: string, j: string) => { const m = menitDari(j); const b = jamAmbilPada(aturan, t); return m !== null && m >= b.buka && m <= b.tutup; };
-  const jamBoleh = (j: string) => jamBolehPada(tanggal, j);
-  const jamHari = jamAmbilPada(aturan, tanggal);
+  const jamHari = jamTersedia(tanggal, cara);
   const pilihanJamSaja = useMemo(() => {
     const out: string[] = [];
     for (let h = Math.floor(jamHari.buka / 60); h <= Math.floor(jamHari.tutup / 60); h++) {
@@ -195,14 +214,14 @@ function AqiqahForm() {
     if (!h) return null;
     const k = h.hariKetujuh;
     if (k > tglMax) return { status: "jauh", tanggal: null };
-    if (k >= tglMin) return liburPada(k) ? { status: "libur", tanggal: null } : { status: "tepat", tanggal: k };
+    if (k >= tglMin) return hariMinggu(k) ? { status: "minggu", tanggal: null } : liburPada(k) ? { status: "libur", tanggal: null } : { status: "tepat", tanggal: k };
     // Hari ke-7 sudah lewat: tanggal tidak diisikan, pelanggan memilih sendiri
     if (k < hariIni) return { status: "lewat", tanggal: null };
-    return { status: "dekat", tanggal: liburPada(tglMin) ? null : tglMin };
+    return { status: "dekat", tanggal: tanggalTutup(tglCepat) ? null : tglCepat };
   }
   const saran = saranDari(hitung);
   // Tanggal acara otomatis diisi hari ke-7 (atau tanggal terdekat yang bisa) setiap data lahir berubah; pelanggan tetap boleh menggantinya.
-  // Bila hari ke-7 sudah lewat, tanggal isian otomatis sebelumnya dikosongkan supaya pelanggan memilih sendiri.
+  // Bila hari ke-7 sudah lewat / jatuh di hari Minggu atau libur, tanggal isian otomatis sebelumnya dikosongkan supaya pelanggan memilih sendiri.
   function ubahLahir(t: string, j: string) {
     setTglLahir(t);
     setJamLahir(j);
@@ -210,7 +229,7 @@ function AqiqahForm() {
     if (s?.tanggal) {
       setTanggal(s.tanggal);
       if (jam && !jamBolehPada(s.tanggal, jam)) setJam("");
-    } else if (s?.status === "lewat" && !tanggalDipilih) {
+    } else if (s && !tanggalDipilih) {
       setTanggal("");
     }
   }
@@ -243,11 +262,10 @@ function AqiqahForm() {
     !anakKe ? "anak ke-berapa" :
     namaAyah.trim().length < 2 ? "nama ayah" :
     namaIbu.trim().length < 2 ? "nama ibu" : "";
-  const kurangJadwal =
-    !cara ? "cara terima pesanan" :
-    cara === "antar" && alamat.trim().length < 10 ? "alamat pengantaran" :
-    !tanggal || tanggal < tglMin || tanggal > tglMax || liburTerpilih ? "tanggal acara" :
-    !jam || !jamBoleh(jam) ? "jam acara" : "";
+  // Paket Regular (thinwall) memakai stiker tutup, paket lain memakai hangtag; sertifikat & stiker dus untuk semua paket
+  const jenisDipilih = keranjang.map((b) => paketDariNama(b.nama)?.id ?? "");
+  const adaStiker = jenisDipilih.some((id) => id.startsWith("reguler"));
+  const adaHangtag = jenisDipilih.some((id) => id && !id.startsWith("reguler"));
 
   function bukaPilih(p: Paket) {
     setPilih(p);
@@ -295,10 +313,10 @@ function AqiqahForm() {
     }
   }
 
-  function keLangkah4() {
+  function keBayar() {
     // Nama pemesan biasanya ayah si anak: diisi otomatis, tetap bisa diganti
     if (!nama.trim()) setNama(namaAyah.trim());
-    setLangkah(4);
+    setLangkah(5);
   }
 
   async function kirim() {
@@ -379,7 +397,7 @@ function AqiqahForm() {
       {/* Kepala */}
       <div className="bg-[#1a0f07] text-white">
         <div className="max-w-2xl mx-auto px-4 py-4 flex items-center gap-3">
-          <button onClick={() => (langkah === 1 ? router.push(`/aqiqah?outlet=${outlet}`) : setLangkah((langkah - 1) as 1 | 2 | 3))} aria-label="Kembali" className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-lg">←</button>
+          <button onClick={() => (langkah === 1 ? router.push(`/aqiqah?outlet=${outlet}`) : setLangkah((langkah - 1) as 1 | 2 | 3 | 4))} aria-label="Kembali" className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-lg">←</button>
           <Image src="/logo.PNG" alt="Yassalam" width={36} height={36} />
           <div className="flex-1 min-w-0">
             <p className="font-serif text-[#C8973E] text-lg leading-tight">Aqiqah</p>
@@ -388,8 +406,8 @@ function AqiqahForm() {
         </div>
         {!kosong && (
           <div className="max-w-2xl mx-auto px-4 pb-4">
-            <div className="grid grid-cols-4 gap-1.5">
-              {["Data Anak", "Jadwal", "Paket", "Bayar"].map((t, i) => (
+            <div className="grid grid-cols-5 gap-1.5">
+              {["Data Anak", "Jadwal", "Paket", "Pratinjau", "Bayar"].map((t, i) => (
                 <div key={t}>
                   <div className={`h-1 rounded-full ${langkah >= i + 1 ? "bg-[#C8973E]" : "bg-white/15"}`} />
                   <p className={`mt-1.5 text-[11px] font-semibold ${langkah === i + 1 ? "text-[#E9C77E]" : "text-white/50"}`}>{t}</p>
@@ -515,13 +533,13 @@ function AqiqahForm() {
           <div className={kartu}>
             <div>
               <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Jadwal Aqiqah</h2>
-              <p className="text-[#8B7355] text-sm mt-1">Pesanan Aqiqah paling lambat H-{batasHari.min} sebelum acara (paling cepat {tanggalPanjang(tglMin)}).</p>
+              <p className="text-[#8B7355] text-sm mt-1">Pesanan Aqiqah paling lambat H-{batasHari.min} sebelum acara (paling cepat {tanggalPanjang(tglCepat)}). Hari Minggu tidak melayani pengambilan maupun pengantaran.</p>
             </div>
             <div>
               <label className={labelClass}>Cara Terima Pesanan</label>
               <div className="grid grid-cols-2 gap-3">
                 {(["ambil", "antar"] as const).map((c) => (
-                  <button key={c} onClick={() => setCara(c)} className={`py-3.5 rounded-xl font-bold border-2 transition-all text-[15px] ${cara === c ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-[#FEFCF8] border-[#E8DCC8] text-[#5C3D1A]"}`}>
+                  <button key={c} onClick={() => { setCara(c); if (jam && !jamBolehPada(tanggal, jam, c)) setJam(""); }} className={`py-3.5 rounded-xl font-bold border-2 transition-all text-[15px] ${cara === c ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-[#FEFCF8] border-[#E8DCC8] text-[#5C3D1A]"}`}>
                     {c === "ambil" ? "Ambil di outlet" : "Diantar"}
                   </button>
                 ))}
@@ -539,23 +557,25 @@ function AqiqahForm() {
               {saran && saran.status !== "tepat" && (
                 <div className="rounded-2xl bg-[#FBF0DA] border border-[#E9C77E] p-4 text-sm text-[#7A4A0A] leading-relaxed">
                   {saran.status === "lewat" && <>Hari ke-7 ({tanggalPanjang(hitung!.hariKetujuh)}) sudah lewat. Aqiqah tetap boleh dilaksanakan setelahnya menurut banyak ulama, antara lain mazhab Syafi’i. Silakan pilih tanggal {cara === "antar" ? "diantar" : "diambil"}.</>}
-                  {saran.status === "dekat" && <>Hari ke-7 jatuh pada {tanggalPanjang(hitung!.hariKetujuh)}, sedangkan pesanan Aqiqah paling lambat H-{batasHari.min} (paling cepat {tanggalPanjang(tglMin)}). Untuk tetap di hari ke-7, silakan <a href={linkCs(`Halo Yassalam, saya ingin order Aqiqah di outlet ${OUTLET_LABEL[outlet]} untuk hari ke-7 (${tanggalPanjang(hitung!.hariKetujuh)}).`)} target="_blank" rel="noreferrer" className="font-bold underline">hubungi CS kami</a>. Aqiqah setelah hari ke-7 tetap sah menurut banyak ulama.</>}
+                  {saran.status === "dekat" && <>Hari ke-7 jatuh pada {tanggalPanjang(hitung!.hariKetujuh)}, sedangkan pesanan Aqiqah paling lambat H-{batasHari.min} (paling cepat {tanggalPanjang(tglCepat)}). Untuk tetap di hari ke-7, silakan <a href={linkCs(`Halo Yassalam, saya ingin order Aqiqah di outlet ${OUTLET_LABEL[outlet]} untuk hari ke-7 (${tanggalPanjang(hitung!.hariKetujuh)}).`)} target="_blank" rel="noreferrer" className="font-bold underline">hubungi CS kami</a>. Aqiqah setelah hari ke-7 tetap sah menurut banyak ulama.</>}
+                  {saran.status === "minggu" && <>Hari ke-7 jatuh pada {tanggalPanjang(hitung!.hariKetujuh)}, sedangkan hari Minggu kami tidak melayani pengambilan maupun pengantaran. Silakan pilih hari Senin–Sabtu; aqiqah setelah hari ke-7 tetap sah menurut banyak ulama.</>}
                   {saran.status === "libur" && <>Outlet libur pada hari ke-7 ({tanggalPanjang(hitung!.hariKetujuh)}). Silakan pilih tanggal lain; aqiqah setelah hari ke-7 tetap sah menurut banyak ulama.</>}
                   {saran.status === "jauh" && <>Hari ke-7 ({tanggalPanjang(hitung!.hariKetujuh)}) di luar batas pesan online. Silakan <a href={linkCs(`Halo Yassalam, saya ingin order Aqiqah di outlet ${OUTLET_LABEL[outlet]} untuk ${tanggalPanjang(hitung!.hariKetujuh)}.`)} target="_blank" rel="noreferrer" className="font-bold underline">hubungi CS kami</a>.</>}
                 </div>
               )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-5">
                 <div>
-                  <label htmlFor="tgl" className={labelClass}>Tanggal</label>
-                  <input id="tgl" type="date" min={tglMin} max={tglMax} value={tanggal} onChange={(e) => { const t = e.target.value; setTanggal(t); setTanggalDipilih(true); if (jam && !jamBolehPada(t, jam)) setJam(""); }} className={inputClass} />
-                  {hitung && tanggal && (
+                  <p className={labelClass}>Tanggal {cara === "antar" ? "Diantar" : "Diambil"}</p>
+                  <Kalender min={tglMin} max={tglMax} nilai={tanggal} hariKetujuh={hitung?.hariKetujuh} tutup={tanggalTutup} onPilih={(t) => { setTanggal(t); setTanggalDipilih(true); if (jam && !jamBolehPada(t, jam)) setJam(""); }} />
+                  {tanggal && !tanggalTutup(tanggal) && <p className="text-sm font-bold text-[#5C3D1A] mt-2">{tanggalPanjang(tanggal)}</p>}
+                  {hitung && tanggal && !tanggalTutup(tanggal) && (
                     tanggal === hitung.hariKetujuh
                       ? <p className="text-xs text-[#1F6B40] font-semibold mt-1.5">✓ Tepat hari ke-7 sesuai sunnah</p>
                       : <p className="text-xs text-[#8B7355] mt-1.5">Hari ke-7: {tanggalPanjang(hitung.hariKetujuh)}</p>
                   )}
                 </div>
                 <div>
-                  <label className={labelClass}>Jam</label>
+                  <p className={labelClass}>Jam {cara === "antar" ? "Diantar" : "Diambil"}</p>
                   <div className="flex gap-2">
                     <select aria-label="Jam" value={jam.split(":")[0] || ""} onChange={(e) => setJam(gabungJam(e.target.value, jam.split(":")[1] || ""))} className={inputClass}>
                       <option value="">Jam</option>
@@ -570,9 +590,9 @@ function AqiqahForm() {
                       ))}
                     </select>
                   </div>
+                  <p className="text-xs text-[#8B7355] mt-1.5">{cara === "antar" ? "Pengantaran hanya" : "Pengambilan di outlet"} pukul {jamTeks(jamHari.buka)}–{jamTeks(jamHari.tutup)}.</p>
                 </div>
               </div>
-              {liburTerpilih && <p className="text-sm text-[#A33A2F] font-semibold -mt-2">Outlet libur di tanggal ini{liburTerpilih.alasan ? `: ${liburTerpilih.alasan}` : ""}. Pilih tanggal lain.</p>}
               </>
             )}
           </div>
@@ -618,12 +638,12 @@ function AqiqahForm() {
             })}
           </div>
         </div>
-      ) : (
-        /* ===== LANGKAH 4: PEMESAN & PEMBAYARAN ===== */
+      ) : langkah === 4 ? (
+        /* ===== LANGKAH 4: PRATINJAU PESANAN & DESAIN CETAK ===== */
         <div key="langkah-4" className="max-w-2xl mx-auto px-4 mt-6 space-y-7 animate-langkah">
           <section>
             <div className="flex items-end justify-between mb-3">
-              <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Pesanan Aqiqah</h2>
+              <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Pratinjau Pesanan</h2>
               <button onClick={() => setLangkah(3)} className="text-sm font-semibold text-[#A67B2E]">+ Tambah paket</button>
             </div>
             <div className="bg-white border border-[#EADFCB] rounded-2xl">
@@ -640,7 +660,8 @@ function AqiqahForm() {
               </div>
               <div className="divide-y divide-[#F1E7D6]">
                 {keranjang.map((b) => (
-                  <div key={b.key} className="px-4 py-3 flex gap-3 items-center">
+                  <div key={b.key} className="px-4 py-3">
+                  <div className="flex gap-3 items-center">
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-[#3D2810] text-sm">{b.nama}</p>
                       {(b.varianNama || b.addonNama.length > 0 || b.catatan) && (
@@ -654,6 +675,12 @@ function AqiqahForm() {
                       <button onClick={() => ubahJumlah(b.key, 1)} aria-label={`Tambah ${b.nama}`} className="w-9 h-9 text-[#5C3D1A] text-lg">+</button>
                     </div>
                   </div>
+                  {paketDariNama(b.nama) && (
+                    <ul className="mt-2 rounded-xl bg-[#FDF9F2] px-3 py-2.5 text-xs text-[#5C3D1A] space-y-1">
+                      {paketDariNama(b.nama)!.isi.map((x) => <li key={x} className="flex gap-2"><span aria-hidden className="text-[#C8973E]">✓</span>{x}</li>)}
+                    </ul>
+                  )}
+                  </div>
                 ))}
               </div>
               {infoKambing && <p className={`px-4 py-2.5 text-xs font-semibold border-t border-[#F1E7D6] ${infoKambing.ok ? "text-[#1F6B40]" : "text-[#7A4A0A]"}`}>{infoKambing.ok ? "✓ " : ""}{infoKambing.teks}</p>}
@@ -663,6 +690,33 @@ function AqiqahForm() {
               </div>
             </div>
           </section>
+          {jk && keranjang.length > 0 && (
+            <section>
+              <div className="flex items-end justify-between mb-1">
+                <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Tampilan {[adaHangtag && "Hangtag", adaStiker && "Stiker"].filter(Boolean).join(", ") || "Stiker"} & Sertifikat</h2>
+                <button onClick={() => setLangkah(1)} className="shrink-0 text-sm font-semibold text-[#A67B2E]">Ubah data</button>
+              </div>
+              <p className="text-sm text-[#8B7355] mb-3">Periksa ejaan nama, tanggal lahir, dan nama orang tua. Ketuk gambar untuk memperbesar.</p>
+              <PratinjauDesain hangtag={adaHangtag} stiker={adaStiker} tanggalAcara={tanggal}
+                anak={{ namaAnak: namaAnak.trim(), jenisKelamin: jk, anakKe: Number(anakKe) || null, namaAyah: namaAyah.trim(), namaIbu: namaIbu.trim(), namaOrtuCetak: namaOrtu.trim(), tanggalLahir: tglLahir, jamLahir }} />
+              <p className="text-xs text-[#8B7355] mt-3">Gambar ini contoh tampilan. Ukuran dan jenis huruf pada hasil cetak bisa sedikit berbeda.</p>
+            </section>
+          )}
+        </div>
+      ) : (
+        /* ===== LANGKAH 5: PEMESAN & PEMBAYARAN ===== */
+        <div key="langkah-5" className="max-w-2xl mx-auto px-4 mt-6 space-y-7 animate-langkah">
+          <div className="bg-white border border-[#EADFCB] rounded-2xl px-4 py-3">
+            <div className="flex items-start justify-between gap-3">
+              <p className="text-sm font-semibold text-[#3D2810]">{keranjang.map((b) => `${b.jumlah}× ${b.nama}`).join(", ")}</p>
+              <button onClick={() => setLangkah(4)} className="shrink-0 text-sm font-semibold text-[#A67B2E]">Lihat pratinjau</button>
+            </div>
+            <p className="text-xs text-[#8B7355] mt-1">{namaAnak.trim()} · {tanggal ? tglPendek(tanggal) : ""} · {jam.replace(":", ".")} · {cara === "antar" ? "Diantar" : "Ambil sendiri"}</p>
+            <div className="flex justify-between items-center mt-2 pt-2 border-t border-[#F1E7D6]">
+              <span className="text-sm text-[#8B7355]">Total</span>
+              <span className="font-bold text-lg text-[#3D2810]">{rp(total)}</span>
+            </div>
+          </div>
 
           <div className={kartu}>
             <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Data Pemesan</h2>
@@ -700,8 +754,10 @@ function AqiqahForm() {
             <div className="bg-[#FDF6EC] border-2 border-[#C8973E]/20 rounded-2xl p-5">
               <p className="text-xs font-bold text-[#C8973E] mb-3 tracking-[0.15em] uppercase">Transfer ke rekening berikut</p>
               <div className="bg-white rounded-xl p-4 border border-[#E8DCC8] space-y-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {/bca/i.test(aturan.bank) && <img src="/logo-bca.svg" alt="Bank BCA" width={115} height={36} className="h-9 w-auto" />}
                 <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-                  <span className="text-[#8B7355]">Bank</span><span className="font-bold text-[#5C3D1A]">{aturan.bank}</span>
+                  {!/bca/i.test(aturan.bank) && <><span className="text-[#8B7355]">Bank</span><span className="font-bold text-[#5C3D1A]">{aturan.bank}</span></>}
                   <span className="text-[#8B7355]">Atas nama</span><span className="font-bold text-[#5C3D1A]">{aturan.namaRek}</span>
                 </div>
                 <div className="bg-[#FDF6EC] rounded-lg px-4 py-3 flex items-center justify-between">
@@ -786,14 +842,21 @@ function AqiqahForm() {
             )}
             {langkah === 4 && (
               <div className="min-w-0">
+                <p className="text-xs text-[#8B7355]">Total</p>
+                <p className="font-bold text-[#5C3D1A]">{rp(total)}</p>
+              </div>
+            )}
+            {langkah === 5 && (
+              <div className="min-w-0">
                 <p className="text-xs text-[#8B7355]">Transfer</p>
                 <p className="font-bold text-[#5C3D1A]">{rp(dp)}</p>
               </div>
             )}
             {langkah === 1 && <button disabled={!!kurangAnak} onClick={() => { setGalat(""); setLangkah(2); }} className={tombolUtama}>Lanjut</button>}
             {langkah === 2 && <button disabled={!!kurangJadwal} onClick={() => { setGalat(""); setLangkah(3); }} className={tombolUtama}>Lanjut pilih paket</button>}
-            {langkah === 3 && <button disabled={keranjang.length === 0} onClick={keLangkah4} className={`${tombolUtama} max-w-[200px]`}>Lanjut</button>}
-            {langkah === 4 && <button disabled={mengirim || keranjang.length === 0} onClick={kirim} className={tombolUtama}>{mengirim ? "Mengirim…" : "Kirim Pesanan Aqiqah"}</button>}
+            {langkah === 3 && <button disabled={keranjang.length === 0} onClick={() => { setGalat(""); setLangkah(4); }} className={`${tombolUtama} max-w-[200px]`}>Lihat pratinjau</button>}
+            {langkah === 4 && <button disabled={keranjang.length === 0} onClick={keBayar} className={tombolUtama}>Sudah benar, bayar</button>}
+            {langkah === 5 && <button disabled={mengirim || keranjang.length === 0} onClick={kirim} className={tombolUtama}>{mengirim ? "Mengirim…" : "Kirim Pesanan Aqiqah"}</button>}
           </div>
         </div>
       )}

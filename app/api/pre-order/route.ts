@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { hapusBukti, simpanBukti } from "../_bukti";
 import { denganCatatan } from "../_catatanWa";
 import { LABEL_HARI, jadwalDari, jamPadaTanggal, kelompokHari, kunciJam } from "../../jamOperasional";
-import { AQIQAH_MIN_HARI, PENANDA_AQIQAH, binBinti, hitungHariKetujuh, kategoriAqiqah, ringkasanAqiqah, tanggalPanjang, teksAnakKe } from "../../aqiqah/sunnah";
+import { AQIQAH_MIN_HARI, JAM_ANTAR_AQIQAH, PENANDA_AQIQAH, binBinti, hariMinggu, hitungHariKetujuh, kategoriAqiqah, ringkasanAqiqah, tanggalPanjang, teksAnakKe } from "../../aqiqah/sunnah";
 import type { DataAqiqah, HitungAqiqah } from "../../aqiqah/sunnah";
 import {
   OUTLET_LABEL, addDays, formatRupiah, formatTanggal, getSettings, kirimWa, menitDari,
@@ -102,6 +102,8 @@ export async function POST(req: NextRequest) {
   }
   if (tanggal > addDays(hariIni, maxHari)) return fail(`${label} paling jauh ${maxHari} hari ke depan`);
 
+  if (jenis === "aqiqah" && hariMinggu(tanggal)) return fail("Aqiqah tidak melayani pengambilan dan pengantaran di hari Minggu. Pilih hari Senin–Sabtu.");
+
   // Jam buka-tutup sesuai hari tanggal ambil (Senin–Kamis / Jum'at–Minggu)
   const jamHari = jamPadaTanggal(jadwalDari(set, outlet), tanggal);
   const buka = menitDari(jamHari.buka) ?? 9 * 60;
@@ -109,6 +111,10 @@ export async function POST(req: NextRequest) {
   const menitAmbil = menitDari(jam)!;
   if (menitAmbil < buka || menitAmbil > tutup) {
     return fail(`Jam ambil hari ${LABEL_HARI[kelompokHari(tanggal)]} antara ${jamHari.buka.slice(0, 5)} - ${jamHari.tutup.slice(0, 5)}`);
+  }
+
+  if (jenis === "aqiqah" && cara === "antar" && (menitAmbil < JAM_ANTAR_AQIQAH.buka || menitAmbil > JAM_ANTAR_AQIQAH.tutup)) {
+    return fail("Pengantaran Aqiqah hanya pukul 10.00–15.00");
   }
 
   const { data: libur } = await supabaseAdmin.from("LiburOutlet")
