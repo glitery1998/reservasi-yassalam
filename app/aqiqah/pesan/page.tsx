@@ -5,7 +5,7 @@ import Image from "next/image";
 import { ATURAN_AWAL, dataPoSiap, hargaMulai, jamAmbilPada, menitDari, pilihanPaket, siapkanDataPo, todayJakarta } from "../../pre-order/dataPo";
 import type { DataPo, Libur, Opsi, Paket } from "../../pre-order/dataPo";
 import { perkecilGambar } from "../../pre-order/perkecilGambar";
-import { AQIQAH_MIN_HARI, DALIL, JAM_AQIQAH, binBinti, ekorPaket, hariMinggu, hitungHariKetujuh, kambingSunnah, ortuCetak, tambahHari, tanggalPanjang, teksAnakKe } from "../sunnah";
+import { AQIQAH_MIN_HARI, DALIL, JAM_AQIQAH, MAKS_TAMBAHAN, binBinti, ekorPaket, hariMinggu, hitungHariKetujuh, kambingSunnah, ortuCetak, tambahHari, tanggalPanjang, teksAnakKe, teksTambahan } from "../sunnah";
 import type { HitungAqiqah, JenisKelamin } from "../sunnah";
 import { OUTLET_LABEL, WA_CS, paketDariNama } from "../katalog";
 import PratinjauDesain from "./PratinjauDesain";
@@ -16,8 +16,11 @@ import FloatingWA from "../../FloatingWA";
 // Paket diambil dari kategori "Aqiqah" di backoffice POS (lihat dataPo.ts).
 // Isian awal dari "Hitung Hari ke-7" di halaman depan: ?lahir=YYYY-MM-DD&jam=HH:MM&jk=L|P
 
-type Baris = { key: string; menuId: number; nama: string; varianId: number | null; varianLainIds: number[]; varianNama: string | null; addonIds: number[]; addonNama: string[]; satuan: number; jumlah: number; catatan: string; ekor: number };
+type Baris = { key: string; menuId: number; nama: string; varianId: number | null; varianLainIds: number[]; varianNama: string | null; addonIds: number[]; addonNama: string[]; addonJumlah?: number[]; satuan: number; jumlah: number; catatan: string; ekor: number };
 type Saran = { status: "tepat" | "lewat" | "dekat" | "libur" | "minggu" | "jauh"; tanggal: string | null };
+
+/** Jumlah tiap tambahan untuk satu paket (urut sama dengan addonIds) */
+const jumlahTambahan = (b: Baris, i: number) => b.addonJumlah?.[i] ?? 1;
 
 const rp = (n: number) => "Rp " + Math.round(n).toLocaleString("id-ID");
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -98,7 +101,8 @@ function AqiqahForm() {
   const [pilihVarian, setPilihVarian] = useState<number | null>(null);
   // Pilihan wajib tambahan per grup (mis. "Variant Nasi Aqiqah"): nama grup → Id pilihan
   const [pilihLain, setPilihLain] = useState<Record<string, number>>({});
-  const [pilihAddon, setPilihAddon] = useState<number[]>([]);
+  // Id tambahan → jumlahnya untuk satu paket; tidak ada di sini = tidak dipilih (0 = kolom jumlah sedang dikosongkan)
+  const [pilihAddon, setPilihAddon] = useState<Record<number, number>>({});
   const [pilihJumlah, setPilihJumlah] = useState(1);
   const [pilihCatatan, setPilihCatatan] = useState("");
 
@@ -171,7 +175,7 @@ function AqiqahForm() {
         const idVarian = [...(b.varianId ? [b.varianId] : []), ...b.varianLainIds];
         const v = d.varian.filter((x) => idVarian.includes(x.Id)), a = d.addon.filter((x) => b.addonIds.includes(x.Id));
         if (!p || v.length !== idVarian.length || a.length !== b.addonIds.length) return [];
-        return [{ ...b, satuan: p.harga + [...v, ...a].reduce((t, x) => t + x.harga_tambahan, 0) }];
+        return [{ ...b, satuan: p.harga + v.reduce((t, x) => t + x.harga_tambahan, 0) + a.reduce((t, x) => t + x.harga_tambahan * jumlahTambahan(b, b.addonIds.indexOf(x.Id)), 0) }];
       }));
       setGagal(false);
       setLoading(false);
@@ -280,7 +284,8 @@ function AqiqahForm() {
   // Paket Regular (thinwall) memakai stiker tutup, paket lain memakai hangtag; sertifikat & stiker dus untuk semua paket
   const jenisDipilih = keranjang.map((b) => paketDariNama(b.nama)?.id ?? "");
   const adaStiker = jenisDipilih.some((id) => id.startsWith("reguler"));
-  const adaHangtag = jenisDipilih.some((id) => id && !id.startsWith("reguler"));
+  // Paket Regular mendapat hangtag bila tambahan "Hang Tag" dipilih
+  const adaHangtag = jenisDipilih.some((id) => id && !id.startsWith("reguler")) || keranjang.some((b) => b.addonNama.some((n) => /hang\s*tag/i.test(n)));
 
   function bukaPilih(p: Paket) {
     setPilih(p);
@@ -288,7 +293,7 @@ function AqiqahForm() {
     const v = utama[0] ?? null;
     setPilihVarian(v?.Id ?? null);
     setPilihLain(Object.fromEntries(grup.map((g) => [g.nama, g.opsi[0].Id])));
-    setPilihAddon([]);
+    setPilihAddon({});
     setPilihJumlah(jumlahSaran(p, v?.nama ?? null));
     setPilihCatatan("");
   }
@@ -302,15 +307,15 @@ function AqiqahForm() {
   function tambahKeKeranjang() {
     if (!pilih) return;
     const v = varian.find((x) => x.Id === pilihVarian) ?? null;
-    const adds = addon.filter((a) => pilihAddon.includes(a.Id));
+    const adds = addon.filter((a) => a.menu_id === pilih.Id && pilihAddon[a.Id] > 0);
     const lain = pilihanPaket(varian, pilih.Id).grup.map((g) => g.opsi.find((o) => o.Id === pilihLain[g.nama]) ?? g.opsi[0]);
-    const satuan = pilih.harga + (v?.harga_tambahan || 0) + lain.reduce((s, o) => s + o.harga_tambahan, 0) + adds.reduce((s, a) => s + a.harga_tambahan, 0);
-    const key = `${pilih.Id}|${v?.Id ?? ""}|${lain.map((o) => o.Id).join(",")}|${adds.map((a) => a.Id).sort().join(",")}|${pilihCatatan.trim()}`;
+    const satuan = pilih.harga + (v?.harga_tambahan || 0) + lain.reduce((s, o) => s + o.harga_tambahan, 0) + adds.reduce((s, a) => s + a.harga_tambahan * pilihAddon[a.Id], 0);
+    const key = `${pilih.Id}|${v?.Id ?? ""}|${lain.map((o) => o.Id).join(",")}|${adds.map((a) => `${a.Id}x${pilihAddon[a.Id]}`).sort().join(",")}|${pilihCatatan.trim()}`;
     const ekor = ekorPaket(pilih.nama_paket, pilih.deskripsi, v?.nama);
     setKeranjang((k) => {
       const ada = k.find((b) => b.key === key);
       if (ada) return k.map((b) => (b.key === key ? { ...b, jumlah: b.jumlah + pilihJumlah } : b));
-      return [...k, { key, menuId: pilih.Id, nama: pilih.nama_paket, varianId: v?.Id ?? null, varianLainIds: lain.map((o) => o.Id), varianNama: [v?.nama, ...lain.map((o) => o.nama)].filter(Boolean).join(" · ") || null, addonIds: adds.map((a) => a.Id), addonNama: adds.map((a) => a.nama), satuan, jumlah: pilihJumlah, catatan: pilihCatatan.trim(), ekor }];
+      return [...k, { key, menuId: pilih.Id, nama: pilih.nama_paket, varianId: v?.Id ?? null, varianLainIds: lain.map((o) => o.Id), varianNama: [v?.nama, ...lain.map((o) => o.nama)].filter(Boolean).join(" · ") || null, addonIds: adds.map((a) => a.Id), addonNama: adds.map((a) => a.nama), addonJumlah: adds.map((a) => pilihAddon[a.Id]), satuan, jumlah: pilihJumlah, catatan: pilihCatatan.trim(), ekor }];
     });
     setPilih(null);
   }
@@ -352,7 +357,7 @@ function AqiqahForm() {
         aqiqah: { namaAnak: namaAnak.trim(), jenisKelamin: jk, anakKe: Number(anakKe), namaAyah: namaAyah.trim(), namaIbu: namaIbu.trim(), namaOrtuCetak: namaOrtu.trim(), tanggalLahir: tglLahir, jamLahir },
         outlet, tanggal, jam, cara, alamat: cara === "antar" ? alamat.trim() : "", nama: nama.trim(), noWhatsapp: wa.replace(/[^0-9]/g, ""),
         catatan: catatan.trim(), namaPengirim: pengirim.trim(), dpAmount: dp,
-        items: keranjang.map((b) => ({ menuId: b.menuId, varianId: b.varianId, varianLainIds: b.varianLainIds, addonIds: b.addonIds, jumlah: b.jumlah, catatan: b.catatan })),
+        items: keranjang.map((b) => ({ menuId: b.menuId, varianId: b.varianId, varianLainIds: b.varianLainIds, addonIds: b.addonIds.flatMap((id, i) => Array<number>(jumlahTambahan(b, i)).fill(id)), jumlah: b.jumlah, catatan: b.catatan })),
       }));
       fd.append("file", await perkecilGambar(bukti));
       const res = await fetch("/api/pre-order", { method: "POST", body: fd });
@@ -387,7 +392,7 @@ function AqiqahForm() {
 
   const { utama: opsiVarian, grup: grupLain } = pilih ? pilihanPaket(varian, pilih.Id) : { utama: [] as Opsi[], grup: [] as { nama: string; opsi: Opsi[] }[] };
   const opsiAddon = pilih ? addon.filter((a) => a.menu_id === pilih.Id) : [];
-  const satuanPilih = pilih ? pilih.harga + (varian.find((v) => v.Id === pilihVarian)?.harga_tambahan || 0) + grupLain.reduce((s, g) => s + (g.opsi.find((o) => o.Id === pilihLain[g.nama])?.harga_tambahan || 0), 0) + addon.filter((a) => pilihAddon.includes(a.Id)).reduce((s, a) => s + a.harga_tambahan, 0) : 0;
+  const satuanPilih = pilih ? pilih.harga + (varian.find((v) => v.Id === pilihVarian)?.harga_tambahan || 0) + grupLain.reduce((s, g) => s + (g.opsi.find((o) => o.Id === pilihLain[g.nama])?.harga_tambahan || 0), 0) + opsiAddon.reduce((s, a) => s + a.harga_tambahan * (pilihAddon[a.Id] ?? 0), 0) : 0;
   const inputClass = "w-full px-4 py-3.5 rounded-xl border-2 border-[#E8DCC8] focus:border-[#C8973E] bg-[#FEFCF8] outline-none text-[#5C3D1A] placeholder-[#C8B89A] transition-all text-[15px]";
   const labelClass = "block text-xs font-bold text-[#C8973E] mb-2 tracking-[0.15em] uppercase";
   const inputCls = "w-full rounded-xl border border-[#EADFCB] bg-white px-4 py-3 text-[#3D2810] text-base placeholder:text-[#B9A483] focus:outline-none focus:border-[#C8973E] focus:ring-1 focus:ring-[#C8973E]";
@@ -680,7 +685,7 @@ function AqiqahForm() {
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-[#3D2810] text-sm">{b.nama}</p>
                       {(b.varianNama || b.addonNama.length > 0 || b.catatan) && (
-                        <p className="text-xs text-[#8B7355] mt-0.5">{[b.varianNama, ...b.addonNama, b.catatan && `"${b.catatan}"`].filter(Boolean).join(" · ")}</p>
+                        <p className="text-xs text-[#8B7355] mt-0.5">{[b.varianNama, ...b.addonNama.map((n, i) => teksTambahan(n, jumlahTambahan(b, i), b.jumlah)), b.catatan && `"${b.catatan}"`].filter(Boolean).join(" · ")}</p>
                       )}
                       <p className="text-sm text-[#A67B2E] font-bold mt-0.5">{rp(b.satuan * b.jumlah)}</p>
                     </div>
@@ -952,15 +957,33 @@ function AqiqahForm() {
                   <p className="text-sm font-bold text-[#5C3D1A] mb-2">Tambahan <span className="font-normal text-[#8B7355]">· opsional</span></p>
                   <div className="space-y-2">
                     {opsiAddon.map((a) => {
-                      const on = pilihAddon.includes(a.Id);
+                      const n = pilihAddon[a.Id];
+                      const on = n !== undefined;
+                      const ubah = (x: number) => setPilihAddon((p) => ({ ...p, [a.Id]: Math.min(MAKS_TAMBAHAN, Math.max(0, x)) }));
+                      const lepas = () => setPilihAddon((p) => Object.fromEntries(Object.entries(p).filter(([id]) => Number(id) !== a.Id)));
                       return (
-                        <button key={a.Id} onClick={() => setPilihAddon((p) => (p.includes(a.Id) ? p.filter((x) => x !== a.Id) : [...p, a.Id]))} className={`w-full flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition ${on ? "border-[#C8973E] bg-[#FBF3E4]" : "border-[#EADFCB]"}`}>
+                        <div key={a.Id} className={`rounded-xl border transition ${on ? "border-[#C8973E] bg-[#FBF3E4]" : "border-[#EADFCB]"}`}>
+                        <button onClick={() => (on ? lepas() : ubah(1))} aria-pressed={on} className="w-full flex items-center justify-between gap-3 px-3 py-2.5">
                           <span className="flex items-center gap-3">
                             <span className={`w-5 h-5 rounded-md border flex items-center justify-center text-xs ${on ? "bg-[#C8973E] border-[#C8973E] text-white" : "border-[#D9C7A6]"}`}>{on ? "✓" : ""}</span>
                             <span className="text-sm font-semibold text-[#3D2810]">{a.nama}</span>
                           </span>
                           <span className="text-xs text-[#8B7355]">{a.harga_tambahan > 0 ? `+${rp(a.harga_tambahan)}` : "Gratis"}</span>
                         </button>
+                        {on && (
+                          <div className="flex items-center justify-between gap-3 px-3 pb-3">
+                            <div className="flex items-center rounded-full border border-[#E0CFAE] bg-white">
+                              <button onClick={() => (n <= 1 ? lepas() : ubah(n - 1))} aria-label={`Kurangi ${a.nama}`} className="w-10 h-10 text-[#5C3D1A] text-lg">−</button>
+                              <input type="text" inputMode="numeric" aria-label={`Jumlah ${a.nama}`} value={n || ""} onFocus={(e) => e.target.select()} onChange={(e) => ubah(Number(e.target.value.replace(/[^0-9]/g, "")) || 0)} onBlur={() => { if (!n) ubah(1); }} className="w-12 h-10 text-center font-bold text-[#3D2810] bg-transparent outline-none" />
+                              <button onClick={() => ubah(n + 1)} aria-label={`Tambah ${a.nama}`} className="w-10 h-10 text-[#5C3D1A] text-lg">+</button>
+                            </div>
+                            <p className="text-right text-xs text-[#8B7355]">
+                              {pilihJumlah > 1 && <span className="block">per paket, {pilihJumlah} paket = {n * pilihJumlah}</span>}
+                              {a.harga_tambahan > 0 && <span className="block text-sm font-bold text-[#A67B2E]">+{rp(a.harga_tambahan * n * pilihJumlah)}</span>}
+                            </p>
+                          </div>
+                        )}
+                        </div>
                       );
                     })}
                   </div>

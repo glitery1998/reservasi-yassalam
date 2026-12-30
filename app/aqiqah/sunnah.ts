@@ -99,6 +99,12 @@ export const hariMinggu = (iso: string) => new Date(iso + "T00:00:00Z").getUTCDa
 /** Jam pengambilan & pengantaran Aqiqah (menit sejak 00:00): 10.00–15.00 */
 export const JAM_AQIQAH = { buka: 10 * 60, tutup: 15 * 60 };
 
+/** Jumlah terbanyak satu tambahan (mis. Air Mineral) untuk satu paket */
+export const MAKS_TAMBAHAN = 500;
+/** "50× Air Mineral", atau "50× Air Mineral per paket" bila paketnya lebih dari satu (jumlah tambahan dihitung per paket) */
+export const teksTambahan = (nama: string, jumlah: number, jumlahPaket: number) =>
+  jumlahPaket > 1 ? `${jumlah}× ${nama} per paket` : `${jumlah}× ${nama}`;
+
 /** Kategori menu POS yang berisi paket aqiqah */
 export const kategoriAqiqah = (namaKategori: string) => /aqiqah|akikah|aqiqoh/i.test(namaKategori);
 

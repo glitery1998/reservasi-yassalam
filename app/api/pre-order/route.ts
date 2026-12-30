@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { hapusBukti, simpanBukti } from "../_bukti";
 import { denganCatatan } from "../_catatanWa";
 import { LABEL_HARI, jadwalDari, jamPadaTanggal, kelompokHari, kunciJam } from "../../jamOperasional";
-import { AQIQAH_MIN_HARI, JAM_AQIQAH, PENANDA_AQIQAH, binBinti, hariMinggu, hitungHariKetujuh, kategoriAqiqah, ringkasanAqiqah, tanggalPanjang, teksAnakKe } from "../../aqiqah/sunnah";
+import { AQIQAH_MIN_HARI, JAM_AQIQAH, PENANDA_AQIQAH, binBinti, hariMinggu, hitungHariKetujuh, kategoriAqiqah, MAKS_TAMBAHAN, ringkasanAqiqah, tanggalPanjang, teksAnakKe, teksTambahan } from "../../aqiqah/sunnah";
 import type { DataAqiqah, HitungAqiqah } from "../../aqiqah/sunnah";
 import {
   OUTLET_LABEL, addDays, formatRupiah, formatTanggal, getSettings, kirimWa, menitDari,
@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic";
 
 const fail = (error: string, status = 400) => NextResponse.json({ success: false, error }, { status });
 
+// addonIds: id yang sama boleh berulang = jumlah tambahan itu untuk satu paket (form Aqiqah), mis. Air Mineral 50×
 // varianLainIds: pilihan wajib tambahan, satu per grup (MenuVarian.grup, mis. "Variant Nasi Aqiqah")
 type ItemIn = { menuId: number; varianId: number | null; varianLainIds?: number[]; addonIds: number[]; jumlah: number; catatan?: string };
 type Paket = { Id: number; nama_paket: string; harga: number; outlet: string; aktif: boolean; punya_varian: boolean; pos_id: string | null; kategori_id: number | null };
@@ -178,10 +179,16 @@ export async function POST(req: NextRequest) {
       lain.push(pilihan[0]);
     }
 
-    const addonIds = Array.from(new Set((Array.isArray(it.addonIds) ? it.addonIds : []).map(Number)));
+    const jumlahAddon = new Map<number, number>();
+    for (const id of (Array.isArray(it.addonIds) ? it.addonIds : []).map(Number)) jumlahAddon.set(id, jenis === "aqiqah" ? (jumlahAddon.get(id) ?? 0) + 1 : 1);
+    const addonIds = Array.from(jumlahAddon.keys());
     const adds = addonIds.map((id) => addon.find((a) => a.Id === id && a.menu_id === p.Id && a.aktif));
     if (adds.some((a) => !a)) return fail(`Tambahan untuk ${p.nama_paket} sudah tidak tersedia`);
-    const addList = adds as Opsi[];
+    const addUnik = adds as Opsi[];
+    const lebih = addUnik.find((a) => jumlahAddon.get(a.Id)! > MAKS_TAMBAHAN);
+    if (lebih) return fail(`Jumlah ${lebih.nama} paling banyak ${MAKS_TAMBAHAN} per paket`);
+    // Diulang sebanyak jumlahnya: harga ikut terjumlah, dan tablet POS menghitung id yang berulang di pos_addon_ids sebagai qty
+    const addList = addUnik.flatMap((a) => Array<Opsi>(jumlahAddon.get(a.Id)!).fill(a));
 
     const satuan = p.harga + (v?.harga_tambahan || 0) + lain.reduce((s, o) => s + (o.harga_tambahan || 0), 0) + addList.reduce((s, a) => s + (a.harga_tambahan || 0), 0);
     baris.push({
@@ -190,7 +197,7 @@ export async function POST(req: NextRequest) {
       addon_ids: addList.map((a) => a.Id),
       nama: p.nama_paket,
       varian_nama: [v?.nama, ...lain.map((o) => o.nama)].filter(Boolean).join(" · ") || null,
-      addon_nama: addList.map((a) => a.nama),
+      addon_nama: addUnik.map((a) => (jenis === "aqiqah" ? teksTambahan(a.nama, jumlahAddon.get(a.Id)!, jumlah) : a.nama)),
       pos_menu_id: p.pos_id,
       pos_varian_id: optionIdOf(v?.pos_id ?? null),
       // Pilihan wajib tambahan ikut di pos_addon_ids: tablet POS mencocokkannya ke grup wajib (mis. nasi paket Aqiqah), sisanya tambahan biasa
@@ -248,7 +255,7 @@ export async function POST(req: NextRequest) {
   /* ---- Notifikasi WA (gagal kirim tidak menggagalkan pesanan) ---- */
   const asal = req.nextUrl.origin;
   const linkStatus = `${asal}/pre-order/${po.token}`;
-  const rincian = baris.map((b) => `• ${b.jumlah}× ${b.nama}${b.varian_nama ? ` (${b.varian_nama})` : ""}`).join("\n");
+  const rincian = baris.map((b) => `• ${b.jumlah}× ${b.nama}${b.varian_nama ? ` (${b.varian_nama})` : ""}${jenis === "aqiqah" ? b.addon_nama.map((a) => `\n   + ${a}`).join("") : ""}`).join("\n");
   const waktu = `${formatTanggal(tanggal)}, ${jam}`;
   const anak = aqiqah && hitung
     ? `Aqiqah: ${aqiqah.namaAnak} ${binBinti(aqiqah.jenisKelamin)} ${aqiqah.namaAyah} (${aqiqah.jenisKelamin === "L" ? "laki-laki" : "perempuan"}${aqiqah.anakKe ? `, ${teksAnakKe(aqiqah.jenisKelamin, aqiqah.anakKe).toLowerCase()}` : ""})\n` +
