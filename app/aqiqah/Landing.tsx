@@ -288,6 +288,43 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
         </div>
       </section>
 
+      {/* ===== PERJALANAN SEJAK 2017 ===== */}
+      <section className="relative bg-[#1a0f07] px-4 py-16 sm:py-20 overflow-hidden">
+        <div className="absolute inset-0 opacity-[0.07]" style={pola} />
+        <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#C8973E]/50 to-transparent" />
+        <div className="relative max-w-5xl mx-auto">
+          <div className="grid md:grid-cols-[auto_1fr] gap-6 md:gap-12 items-center text-center md:text-left">
+            <div>
+              <p className="text-[#C8973E] text-sm tracking-[0.3em] uppercase font-semibold">Sejak</p>
+              <p className="font-serif text-7xl sm:text-8xl font-bold text-[#C8973E] leading-none mt-2">2017</p>
+              <p className="text-white/45 text-xs tracking-[0.3em] uppercase mt-3">hingga sekarang</p>
+            </div>
+            <div>
+              <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#F3E3C3] leading-snug">Menemani Momen Aqiqah Keluarga Sejak 2017</h2>
+              <p className="text-white/70 mt-4 leading-relaxed text-[15px]">Sejak 2017, Aqiqah Yassalam menjadi bagian dari rasa syukur keluarga atas kelahiran buah hatinya. Hampir satu dekade berjalan, kami memegang satu keyakinan yang sama: aqiqah bukan sekadar hidangan, melainkan amanah. Mulai dari memilih hewan yang memenuhi syarat, menyembelih sesuai syariat, hingga mengolahnya menjadi sajian yang layak dibagikan kepada keluarga, tetangga, dan sahabat.</p>
+            </div>
+          </div>
+          <div className="relative mt-12">
+          <div aria-hidden className="hidden sm:block absolute top-[22px] left-[16%] right-[16%] h-px bg-gradient-to-r from-[#C8973E]/60 via-[#C8973E]/30 to-[#C8973E]/60" />
+          <ol className="grid sm:grid-cols-3 gap-4 sm:gap-6">
+            {[
+              ["2017", "Awal perjalanan", "Yassalam mulai melayani aqiqah, membawa cita rasa nasi khas Timur Tengah ke perayaan syukuran keluarga."],
+              ["Tahun demi tahun", "Amanah yang dijaga", "Hewan sehat dari peternakan sendiri, penyembelihan oleh juru sembelih halal profesional, dan masakan yang diolah dengan amanah dan higienis."],
+              ["Sekarang", "Makin mudah dipesan", "Hadir di Solo dan Yogyakarta dengan 6 pilihan paket di Katalog Aqiqah 2026, dan kini bisa dipesan langsung secara online."],
+            ].map(([tahun, judul, isi]) => (
+              <li key={judul} className="relative text-center">
+                <span className="relative inline-flex items-center justify-center h-11 px-5 rounded-full bg-[#C8973E] text-white font-bold text-sm shadow-lg shadow-black/30">{tahun}</span>
+                <div className="mt-4 rounded-2xl bg-white/5 border border-[#C8973E]/25 p-5 text-left sm:text-center h-[calc(100%-3.75rem)]">
+                  <p className="font-serif text-xl text-[#E9C77E]">{judul}</p>
+                  <p className="text-sm text-white/70 mt-1.5 leading-relaxed">{isi}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          </div>
+        </div>
+      </section>
+
       {/* ===== PILIHAN PAKET (poster katalog utuh) ===== */}
       <section id="paket" className="py-16 sm:py-20 px-4 bg-white/60 border-y border-[#EADFCB] scroll-mt-4">
         <div className="max-w-6xl mx-auto">
@@ -555,7 +592,6 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
             <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#5C3D1A] mt-3 leading-snug">Katalog Aqiqah Yassalam 2026</h2>
             <p className="text-[#C8973E]/40 mt-4 mb-5">━━ ✦ ━━</p>
             <p className="text-[#8B7355] leading-relaxed text-[15px]">Lihat foto hidangan, kemasan, dan poster setiap paket. Klik halaman atau geser ke samping untuk membalik, satu halaman setiap kali.</p>
-            <button onClick={() => setLihat({ daftar: halamanLihat, ke: Math.max(0, halKiri - 1) })} className="mt-6 px-6 py-3.5 rounded-xl border-2 border-[#C8973E]/50 text-[#A67B2E] font-bold">🔍 Perbesar halaman ini</button>
           </div>
           <div className="order-1 md:order-2">
             <div className="overflow-hidden bg-[#FDF6EC]">
