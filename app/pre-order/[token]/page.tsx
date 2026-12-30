@@ -45,7 +45,7 @@ export default function StatusPreOrderPage() {
   }, [token]);
 
   if (gagal) return <div className="min-h-screen bg-[#FDF6EC] flex items-center justify-center p-6 text-center text-[#5C3D1A]">Pesanan tidak ditemukan.</div>;
-  if (!data) return <div className="min-h-screen bg-[#FDF6EC] flex items-center justify-center text-[#8B7355]">Memuat pesanan…</div>;
+  if (!data) return <div className="min-h-screen bg-[#FDF6EC] flex flex-col items-center justify-center gap-4 text-[#8B7355]"><span aria-hidden className="w-11 h-11 rounded-full border-4 border-[#F1E7D6] border-t-[#C8973E] animate-spin" />Memuat pesanan…</div>;
 
   const { pesanan: p, items } = data;
   const st = STATUS[p.status] ?? STATUS.menunggu;

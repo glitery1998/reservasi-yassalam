@@ -48,13 +48,14 @@ export async function POST(req: NextRequest) {
     `\n`;
   const tautan = `Cek status pesanan: ${req.nextUrl.origin}/pre-order/${po.token}\n\nJazakumullah khairan 🙏`;
   const pdf = `${req.nextUrl.origin}/api/pre-order/${po.token}/konfirmasi.pdf`;
-  // Dikirim setelah tablet mendapat jawaban, supaya layar kasir tidak menunggu WhatsApp (batas tunggu tablet 15 detik).
+  // Berjalan sendiri tanpa ditunggu (tetap terkirim walau koneksi tablet putus), supaya layar kasir tidak menunggu WhatsApp (batas tunggu tablet 15 detik).
   // Bila lampiran PDF ditolak, pelanggan tetap menerima pesan teks berisi tautan PDF-nya.
-  after(async () => {
+  const kirimKonfirmasi = async () => {
     const nomor = normalizeWhatsapp(po.no_whatsapp);
     const terkirim = await kirimWaBerkas(nomor, denganCatatan(`${pesan}Rincian lengkap ada di dokumen PDF ini.\n${tautan}`, po.outlet, "po"), pdf, namaPdf(po));
     if (!terkirim) await kirimWa(nomor, denganCatatan(`${pesan}Rincian lengkap (PDF): ${pdf}\n${tautan}`, po.outlet, "po"));
-  });
+  };
+  after(kirimKonfirmasi());
 
   return NextResponse.json({ success: true });
 }

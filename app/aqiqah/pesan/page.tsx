@@ -5,6 +5,9 @@ import Image from "next/image";
 import { ATURAN_AWAL, dataPoSiap, hargaMulai, jamAmbilPada, menitDari, pilihanPaket, siapkanDataPo, todayJakarta } from "../../pre-order/dataPo";
 import type { DataPo, Libur, Opsi, Paket } from "../../pre-order/dataPo";
 import { perkecilGambar } from "../../pre-order/perkecilGambar";
+import { kirimPesanan } from "../../pre-order/kirimPesanan";
+import LayarMengirim from "../../pre-order/LayarMengirim";
+import type { Kemajuan } from "../../pre-order/LayarMengirim";
 import { AQIQAH_MIN_HARI, DALIL, JAM_AQIQAH, MAKS_TAMBAHAN, binBinti, ekorPaket, hariMinggu, hitungHariKetujuh, kambingSunnah, ortuCetak, tambahHari, tanggalPanjang, teksAnakKe, teksTambahan } from "../sunnah";
 import type { HitungAqiqah, JenisKelamin } from "../sunnah";
 import { OUTLET_LABEL, WA_CS, paketDariNama } from "../katalog";
@@ -122,7 +125,11 @@ function AqiqahForm() {
     setBuktiUrl(u);
     return () => URL.revokeObjectURL(u);
   }, [bukti]);
-  const [mengirim, setMengirim] = useState(false);
+  // Terisi selama pesanan dikirim (layar kemajuan tampil sampai halaman status terbuka)
+  const [kemajuan, setKemajuan] = useState<Kemajuan | null>(null);
+  const mengirim = kemajuan !== null;
+  // Kunci kiriman: tetap sama bila isi yang sama dikirim ulang, supaya server tidak membuat pesanan dobel
+  const kunciKirim = useRef({ isi: "", kunci: "" });
   const [galat, setGalat] = useState("");
   const [tersalin, setTersalin] = useState(false);
 
@@ -349,30 +356,34 @@ function AqiqahForm() {
     if (dp > total) return setGalat("Nominal DP melebihi total pesanan.");
     if (pengirim.trim().length < 2) return setGalat("Isi nama pengirim sesuai rekening yang dipakai transfer.");
     if (!bukti) return setGalat("Unggah foto bukti transfer.");
-    setMengirim(true);
+    setKemajuan({ tahap: "siap", persen: 0 });
     try {
-      const fd = new FormData();
-      fd.append("data", JSON.stringify({
+      const pesanan = {
         jenis: "aqiqah",
         aqiqah: { namaAnak: namaAnak.trim(), jenisKelamin: jk, anakKe: Number(anakKe), namaAyah: namaAyah.trim(), namaIbu: namaIbu.trim(), namaOrtuCetak: namaOrtu.trim(), tanggalLahir: tglLahir, jamLahir },
         outlet, tanggal, jam, cara, alamat: cara === "antar" ? alamat.trim() : "", nama: nama.trim(), noWhatsapp: wa.replace(/[^0-9]/g, ""),
         catatan: catatan.trim(), namaPengirim: pengirim.trim(), dpAmount: dp,
         items: keranjang.map((b) => ({ menuId: b.menuId, varianId: b.varianId, varianLainIds: b.varianLainIds, addonIds: b.addonIds.flatMap((id, i) => Array<number>(jumlahTambahan(b, i)).fill(id)), jumlah: b.jumlah, catatan: b.catatan })),
-      }));
+      };
+      const isi = JSON.stringify(pesanan);
+      if (kunciKirim.current.isi !== isi) kunciKirim.current = { isi, kunci: crypto.randomUUID?.() ?? "" };
+      const fd = new FormData();
+      fd.append("data", JSON.stringify({ ...pesanan, kunci: kunciKirim.current.kunci }));
       fd.append("file", await perkecilGambar(bukti));
-      const res = await fetch("/api/pre-order", { method: "POST", body: fd });
-      const json = await res.json().catch(() => null);
-      if (!res.ok || !json?.success) {
+      setKemajuan({ tahap: "unggah", persen: 0 });
+      const json = await kirimPesanan(fd, (persen) => setKemajuan({ tahap: persen === 100 ? "simpan" : "unggah", persen }));
+      if (!json?.success) {
         setGalat(json?.error || "Pesanan gagal dikirim. Periksa sinyal lalu coba lagi.");
-        setMengirim(false);
+        setKemajuan(null);
         return;
       }
       terkirim.current = true;
+      setKemajuan({ tahap: "selesai", persen: 100, kode: json.kode });
       try { sessionStorage.removeItem(KUNCI_ISIAN); } catch { /* diabaikan */ }
       router.push(`/pre-order/${json.token}`);
     } catch {
       setGalat("Pesanan gagal dikirim karena koneksi terputus. Coba lagi.");
-      setMengirim(false);
+      setKemajuan(null);
     }
   }
 
@@ -883,7 +894,9 @@ function AqiqahForm() {
 
       {/* Tombol WA bantuan seperti halaman reservasi (nomor CS Pre Order outlet), di atas bilah tombol bawah;
           disembunyikan saat jendela dalil / pilih paket terbuka supaya tidak menutupi tombolnya */}
-      {!lihatDalil && !pilih && <FloatingWA nomor={WA_CS[outlet]} pesan="Halo Yassalam, saya butuh bantuan pesan Aqiqah" posisi={!loading && !gagal && !kosong ? "bottom-24" : "bottom-6"} />}
+      {!lihatDalil && !pilih && !mengirim && <FloatingWA nomor={WA_CS[outlet]} pesan="Halo Yassalam, saya butuh bantuan pesan Aqiqah" posisi={!loading && !gagal && !kosong ? "bottom-24" : "bottom-6"} />}
+
+      {kemajuan && <LayarMengirim kemajuan={kemajuan} />}
 
       {/* Jendela dalil */}
       {lihatDalil && (

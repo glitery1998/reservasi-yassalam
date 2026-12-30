@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { hapusBukti, simpanBukti } from "../_bukti";
 import { denganCatatan } from "../_catatanWa";
 import { LABEL_HARI, jadwalDari, jamPadaTanggal, kelompokHari, kunciJam } from "../../jamOperasional";
@@ -10,6 +10,7 @@ import {
 } from "./_po";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const fail = (error: string, status = 400) => NextResponse.json({ success: false, error }, { status });
 
@@ -52,6 +53,8 @@ export async function POST(req: NextRequest) {
   const dpAmount = Math.round(Number(body.dpAmount));
   const itemsIn = Array.isArray(body.items) ? (body.items as ItemIn[]) : [];
   const jenis = body.jenis === "aqiqah" ? "aqiqah" : "po";
+  // Kunci dari browser (uuid acak) yang menjadi token pesanan: kirim ulang setelah koneksi putus tidak membuat pesanan dobel
+  const kunci = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(String(body.kunci || "")) ? String(body.kunci) : null;
 
   if (outlet !== "solo" && outlet !== "jogja") return fail("Outlet tidak valid");
   if (nama.length < 2) return fail("Nama pemesan wajib diisi");
@@ -87,8 +90,33 @@ export async function POST(req: NextRequest) {
     if (!hitung) return fail("Tanggal atau jam lahir tidak valid");
   }
 
+  /* ---- Semua data dibaca sekaligus (bukan bergantian), supaya pelanggan tidak menunggu lama ---- */
+  const menuIds = Array.from(new Set(itemsIn.map((i) => Number(i.menuId)).filter(Number.isInteger)));
+  const sejamLalu = new Date(Date.now() - 3600 * 1000).toISOString();
+  // Kolom grup belum ada (supabase/04-varian-grup.sql belum dijalankan): dibaca tanpa kolom itu, semua varian dianggap utama
+  const ambilVarian = async () => {
+    const r = await supabaseAdmin.from("MenuVarian").select("Id, menu_id, nama, harga_tambahan, aktif, pos_id, grup").in("menu_id", menuIds);
+    if (!r.error || !/grup/i.test(r.error.message)) return r;
+    return supabaseAdmin.from("MenuVarian").select("Id, menu_id, nama, harga_tambahan, aktif, pos_id").in("menu_id", menuIds);
+  };
+  const pesananDenganKunci = async () => {
+    if (!kunci) return null;
+    const { data } = await supabaseAdmin.from("PreOrder").select("kode, token").eq("token", kunci).eq("no_whatsapp", noWhatsapp).maybeSingle();
+    return data as { kode: string; token: string } | null;
+  };
+  const [sudahAda, set, { data: libur }, { count }, { data: paketData }, { data: katData }, { data: varData }, { data: addData }] = await Promise.all([
+    pesananDenganKunci(),
+    getSettings(["po_min_hari", "po_max_hari", "aqiqah_min_hari", "aqiqah_max_hari", `admin_notif_wa_${outlet}`, ...kunciJam(outlet)]),
+    supabaseAdmin.from("LiburOutlet").select("alasan").eq("outlet", outlet).lte("tanggal_mulai", tanggal).gte("tanggal_selesai", tanggal).limit(1),
+    supabaseAdmin.from("PreOrder").select("Id", { count: "exact", head: true }).eq("no_whatsapp", noWhatsapp).gte("created_at", sejamLalu),
+    supabaseAdmin.from("MenuPaket").select("Id, nama_paket, harga, outlet, aktif, punya_varian, pos_id, kategori_id").in("Id", menuIds),
+    supabaseAdmin.from("MenuKategori").select("Id, nama"),
+    ambilVarian(),
+    supabaseAdmin.from("MenuAddon").select("Id, menu_id, nama, harga_tambahan, aktif, pos_id").in("menu_id", menuIds),
+  ]);
+  if (sudahAda) return NextResponse.json({ success: true, token: sudahAda.token, kode: sudahAda.kode });
+
   /* ---- Aturan tanggal & jam ---- */
-  const set = await getSettings(["po_min_hari", "po_max_hari", "aqiqah_min_hari", "aqiqah_max_hari", ...kunciJam(outlet)]);
   const angka = (x: string | undefined, d: number) => (x !== undefined && x !== "" && Number.isFinite(Number(x)) ? Number(x) : d);
   const poMin = angka(set.po_min_hari, 1);
   const poMax = angka(set.po_max_hari, 30);
@@ -118,35 +146,15 @@ export async function POST(req: NextRequest) {
     return fail("Pengambilan dan pengantaran Aqiqah hanya pukul 10.00–15.00");
   }
 
-  const { data: libur } = await supabaseAdmin.from("LiburOutlet")
-    .select("alasan").eq("outlet", outlet).lte("tanggal_mulai", tanggal).gte("tanggal_selesai", tanggal).limit(1);
   if (libur && libur.length > 0) return fail(`Outlet libur pada tanggal ini${libur[0].alasan ? ": " + libur[0].alasan : ""}`);
 
   /* ---- Batas kiriman: maksimal 3 pesanan menunggu per nomor dalam 1 jam ---- */
-  const sejamLalu = new Date(Date.now() - 3600 * 1000).toISOString();
-  const { count } = await supabaseAdmin.from("PreOrder").select("Id", { count: "exact", head: true })
-    .eq("no_whatsapp", noWhatsapp).gte("created_at", sejamLalu);
   if ((count ?? 0) >= 3) return fail("Terlalu banyak pesanan dari nomor ini. Coba lagi nanti atau hubungi admin.", 429);
 
   /* ---- Harga dari database ---- */
-  const menuIds = Array.from(new Set(itemsIn.map((i) => Number(i.menuId)).filter(Number.isInteger)));
-  const { data: paketData } = await supabaseAdmin.from("MenuPaket")
-    .select("Id, nama_paket, harga, outlet, aktif, punya_varian, pos_id, kategori_id").in("Id", menuIds);
   const paketMap = new Map(((paketData || []) as Paket[]).map((p) => [p.Id, p]));
   // Paket kategori Aqiqah hanya lewat halaman Aqiqah (data anak wajib), dan halaman Aqiqah hanya berisi paket kategori Aqiqah
-  const katIds = Array.from(new Set(((paketData || []) as Paket[]).map((p) => p.kategori_id).filter((k): k is number => k !== null)));
-  const { data: katData } = katIds.length > 0 ? await supabaseAdmin.from("MenuKategori").select("Id, nama").in("Id", katIds) : { data: [] };
   const idKatAqiqah = new Set(((katData || []) as { Id: number; nama: string }[]).filter((k) => kategoriAqiqah(k.nama)).map((k) => k.Id));
-  // Kolom grup belum ada (supabase/04-varian-grup.sql belum dijalankan): dibaca tanpa kolom itu, semua varian dianggap utama
-  const ambilVarian = async () => {
-    const r = await supabaseAdmin.from("MenuVarian").select("Id, menu_id, nama, harga_tambahan, aktif, pos_id, grup").in("menu_id", menuIds);
-    if (!r.error || !/grup/i.test(r.error.message)) return r;
-    return supabaseAdmin.from("MenuVarian").select("Id, menu_id, nama, harga_tambahan, aktif, pos_id").in("menu_id", menuIds);
-  };
-  const [{ data: varData }, { data: addData }] = await Promise.all([
-    ambilVarian(),
-    supabaseAdmin.from("MenuAddon").select("Id, menu_id, nama, harga_tambahan, aktif, pos_id").in("menu_id", menuIds),
-  ]);
   const varian = (varData || []) as Opsi[];
   const addon = (addData || []) as Opsi[];
 
@@ -229,6 +237,7 @@ export async function POST(req: NextRequest) {
     catatan: ringkasan ? `${PENANDA_AQIQAH} ${ringkasan}${catatan ? `\n${catatan}` : ""}` : catatan,
     subtotal, pajak, total, dp_amount: dpAmount, nama_pengirim: namaPengirim, bukti_transfer: buktiPath,
   };
+  if (kunci) isi.token = kunci;
   if (jenis === "aqiqah") {
     isi.jenis = "aqiqah";
     isi.aqiqah = { ...aqiqah, hari_ketujuh: hitung?.hariKetujuh, setelah_maghrib: hitung?.setelahMaghrib };
@@ -243,6 +252,9 @@ export async function POST(req: NextRequest) {
   }
   if (poErr || !po) {
     await hapusBukti(buktiPath);
+    // Kiriman pertama ternyata sudah tersimpan saat kiriman ulang ini berjalan
+    const ada = poErr?.code === "23505" ? await pesananDenganKunci() : null;
+    if (ada) return NextResponse.json({ success: true, token: ada.token, kode: ada.kode });
     return fail("Gagal menyimpan pesanan. Silakan coba lagi.", 500);
   }
   const { error: itemErr } = await supabaseAdmin.from("PreOrderItem").insert(baris.map((b) => ({ ...b, preorder_id: po.Id })));
@@ -252,7 +264,7 @@ export async function POST(req: NextRequest) {
     return fail("Gagal menyimpan pesanan. Silakan coba lagi.", 500);
   }
 
-  /* ---- Notifikasi WA (gagal kirim tidak menggagalkan pesanan) ---- */
+  /* ---- Notifikasi WA: dikirim setelah pelanggan mendapat jawaban (gagal kirim tidak menggagalkan pesanan) ---- */
   const asal = req.nextUrl.origin;
   const linkStatus = `${asal}/pre-order/${po.token}`;
   const rincian = baris.map((b) => `• ${b.jumlah}× ${b.nama}${b.varian_nama ? ` (${b.varian_nama})` : ""}${jenis === "aqiqah" ? b.addon_nama.map((a) => `\n   + ${a}`).join("") : ""}`).join("\n");
@@ -269,16 +281,16 @@ export async function POST(req: NextRequest) {
     `No. pesanan: *${po.kode}*\n${anak}${cara === "antar" ? "Diantar" : "Diambil"}: ${waktu}\n${rincian}\n\n` +
     `Total: ${formatRupiah(total)}\nDP dibayar: ${formatRupiah(dpAmount)}\n\n` +
     `Status: *menunggu konfirmasi admin*. Kami kabari lagi setelah bukti transfer dicek.\n\nCek pesanan: ${linkStatus}`;
-  const adminSet = await getSettings([`admin_notif_wa_${outlet}`]);
-  const nomorAdmin = (adminSet[`admin_notif_wa_${outlet}`] || "").split(",").map((n) => n.trim()).filter(Boolean);
+  const nomorAdmin = (set[`admin_notif_wa_${outlet}`] || "").split(",").map((n) => n.trim()).filter(Boolean);
   const pesanAdmin =
     `🔔 *${label} Online Baru* (${po.kode})\n\nNama: ${nama}\nOutlet: ${OUTLET_LABEL[outlet]}\n${anak}${cara === "antar" ? "Diantar" : "Diambil"}: ${waktu}\n${rincian}\n\n` +
     `Total: ${formatRupiah(total)}\nDP: ${formatRupiah(dpAmount)} (pengirim: ${namaPengirim})\n` +
     `No. WA: ${noWhatsapp}\n\nCek bukti transfer dan terima pesanan di tablet POS (menu PO Online).`;
-  await Promise.all([
+  // Promise (bukan fungsi): langsung berangkat dan tetap jalan walau koneksi pelanggan putus sebelum menerima jawaban
+  after(Promise.all([
     kirimWa(normalizeWhatsapp(noWhatsapp), denganCatatan(pesanPelanggan, outlet, "po")),
     ...nomorAdmin.map((n) => kirimWa(n, pesanAdmin)),
-  ]);
+  ]));
 
   return NextResponse.json({ success: true, token: po.token, kode: po.kode });
 }

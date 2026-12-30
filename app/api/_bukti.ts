@@ -33,9 +33,14 @@ export async function simpanBukti(file: File): Promise<{ path: string } | { erro
   const kind = detectImage(bytes);
   if (!kind) return { error: "Bukti transfer harus berupa gambar JPG, PNG, atau WEBP" };
 
-  await ensureBucket();
   const path = `${new Date().toISOString().slice(0, 7)}/${randomUUID()}.${kind.ext}`;
-  const { error } = await supabaseAdmin.storage.from(BUCKET).upload(path, bytes, { contentType: kind.mime, upsert: false });
+  const unggah = () => supabaseAdmin.storage.from(BUCKET).upload(path, bytes, { contentType: kind.mime, upsert: false });
+  let { error } = await unggah();
+  // Bucket hanya diperiksa/dibuat bila unggahan gagal, supaya pengiriman biasa tidak menunggu satu permintaan tambahan
+  if (error) {
+    await ensureBucket();
+    ({ error } = await unggah());
+  }
   if (error) return { error: "Gagal mengunggah bukti transfer. Coba lagi." };
   return { path };
 }
