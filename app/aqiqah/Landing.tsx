@@ -55,7 +55,7 @@ const BARIS: [string, Sel[]][] = [
 
 const LANGKAH = [
   ["Isi data anak", "Nama, tanggal & jam lahir, jenis kelamin, nama ayah & ibu. Hari ke-7 dihitung otomatis."],
-  ["Pilih jadwal", "Senin–Sabtu, ambil di outlet atau diantar (jam antar pukul 10.00–15.00). Pesan paling lambat H-3."],
+  ["Pilih jadwal", "Ambil di outlet atau diantar, Senin–Sabtu pukul 10.00–15.00. Pesan paling lambat H-3."],
   ["Pilih paket", "Pilih paket, jumlah pack & jenis nasi. Sistem mengingatkan jumlah kambing sesuai sunnah."],
   ["Cek pratinjau & bayar", "Lihat dulu pesanan dan hangtag/stiker bertuliskan nama ananda. DP minimal 50% atau langsung lunas lewat transfer, lalu unggah foto bukti transfer."],
   ["Konfirmasi admin", "Admin mengecek pembayaran dan mengabari lewat WhatsApp. Status pesanan bisa dicek kapan saja."],

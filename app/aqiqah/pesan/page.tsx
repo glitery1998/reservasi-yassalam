@@ -5,10 +5,9 @@ import Image from "next/image";
 import { ATURAN_AWAL, dataPoSiap, hargaMulai, jamAmbilPada, menitDari, pilihanPaket, siapkanDataPo, todayJakarta } from "../../pre-order/dataPo";
 import type { DataPo, Libur, Opsi, Paket } from "../../pre-order/dataPo";
 import { perkecilGambar } from "../../pre-order/perkecilGambar";
-import { AQIQAH_MIN_HARI, DALIL, JAM_ANTAR_AQIQAH, binBinti, ekorPaket, hariMinggu, hitungHariKetujuh, kambingSunnah, ortuCetak, tambahHari, tanggalPanjang, teksAnakKe } from "../sunnah";
+import { AQIQAH_MIN_HARI, DALIL, JAM_AQIQAH, binBinti, ekorPaket, hariMinggu, hitungHariKetujuh, kambingSunnah, ortuCetak, tambahHari, tanggalPanjang, teksAnakKe } from "../sunnah";
 import type { HitungAqiqah, JenisKelamin } from "../sunnah";
 import { OUTLET_LABEL, WA_CS, paketDariNama } from "../katalog";
-import Kalender from "./Kalender";
 import PratinjauDesain from "./PratinjauDesain";
 import FloatingWA from "../../FloatingWA";
 
@@ -86,6 +85,8 @@ function AqiqahForm() {
   const [tanggal, setTanggal] = useState(simpan.tanggal ?? "");
   // true setelah pelanggan memilih sendiri tanggal di langkah Jadwal (pilihan itu tidak dikosongkan otomatis)
   const [tanggalDipilih, setTanggalDipilih] = useState(simpan.tanggalDipilih ?? false);
+  // Pesan saat pelanggan memilih hari Minggu / hari libur (tanggalnya tidak diterima)
+  const [tolakTanggal, setTolakTanggal] = useState("");
   const [jam, setJam] = useState(simpan.jam ?? "");
   // Belum dipilih sampai pelanggan memilih sendiri di langkah Jadwal
   const [cara, setCara] = useState<"ambil" | "antar" | "">(simpan.cara ?? "");
@@ -129,12 +130,12 @@ function AqiqahForm() {
   // Tanggal pertama yang benar-benar bisa dipilih (H-3 bisa jatuh di hari Minggu / libur)
   let tglCepat = tglMin;
   while (tglCepat < tglMax && tanggalTutup(tglCepat)) tglCepat = tambahHari(tglCepat, 1);
-  // Diantar: 10.00–15.00 (dan tidak di luar jam buka outlet); diambil: jam buka outlet
-  const jamTersedia = (t: string, c: string) => {
+  // Diambil maupun diantar: 10.00–15.00 (dan tidak di luar jam buka outlet)
+  const jamTersedia = (t: string) => {
     const b = jamAmbilPada(aturan, t);
-    return c === "antar" ? { buka: Math.max(b.buka, JAM_ANTAR_AQIQAH.buka), tutup: Math.min(b.tutup, JAM_ANTAR_AQIQAH.tutup) } : b;
+    return { buka: Math.max(b.buka, JAM_AQIQAH.buka), tutup: Math.min(b.tutup, JAM_AQIQAH.tutup) };
   };
-  const jamBolehPada = (t: string, j: string, c: string = cara) => { const m = menitDari(j); const b = jamTersedia(t, c); return m !== null && m >= b.buka && m <= b.tutup; };
+  const jamBolehPada = (t: string, j: string) => { const m = menitDari(j); const b = jamTersedia(t); return m !== null && m >= b.buka && m <= b.tutup; };
   const jamBoleh = (j: string) => jamBolehPada(tanggal, j);
   const kurangJadwal =
     !cara ? "cara terima pesanan" :
@@ -188,7 +189,20 @@ function AqiqahForm() {
     setPercobaan((n) => n + 1);
   };
 
-  const jamHari = jamTersedia(tanggal, cara);
+  function pilihTanggal(t: string) {
+    setTanggalDipilih(true);
+    // Hanya tanggal dalam batas yang ditolak di sini, supaya tahun yang sedang diketik tidak terhapus
+    if (t >= tglMin && t <= tglMax && tanggalTutup(t)) {
+      const alasan = liburPada(t)?.alasan;
+      setTanggal("");
+      setTolakTanggal(hariMinggu(t) ? `${tanggalPanjang(t)} tidak bisa dipilih. Pilih hari Senin–Sabtu.` : `Outlet libur ${tanggalPanjang(t)}${alasan ? ` (${alasan})` : ""}. Pilih tanggal lain.`);
+      return;
+    }
+    setTolakTanggal("");
+    setTanggal(t);
+    if (jam && !jamBolehPada(t, jam)) setJam("");
+  }
+  const jamHari = jamTersedia(tanggal);
   const pilihanJamSaja = useMemo(() => {
     const out: string[] = [];
     for (let h = Math.floor(jamHari.buka / 60); h <= Math.floor(jamHari.tutup / 60); h++) {
@@ -226,6 +240,7 @@ function AqiqahForm() {
     setTglLahir(t);
     setJamLahir(j);
     const s = saranDari(hitungLahir(t, j));
+    setTolakTanggal("");
     if (s?.tanggal) {
       setTanggal(s.tanggal);
       if (jam && !jamBolehPada(s.tanggal, jam)) setJam("");
@@ -539,7 +554,7 @@ function AqiqahForm() {
               <label className={labelClass}>Cara Terima Pesanan</label>
               <div className="grid grid-cols-2 gap-3">
                 {(["ambil", "antar"] as const).map((c) => (
-                  <button key={c} onClick={() => { setCara(c); if (jam && !jamBolehPada(tanggal, jam, c)) setJam(""); }} className={`py-3.5 rounded-xl font-bold border-2 transition-all text-[15px] ${cara === c ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-[#FEFCF8] border-[#E8DCC8] text-[#5C3D1A]"}`}>
+                  <button key={c} onClick={() => setCara(c)} className={`py-3.5 rounded-xl font-bold border-2 transition-all text-[15px] ${cara === c ? "bg-[#C8973E] border-[#C8973E] text-white" : "bg-[#FEFCF8] border-[#E8DCC8] text-[#5C3D1A]"}`}>
                     {c === "ambil" ? "Ambil di outlet" : "Diantar"}
                   </button>
                 ))}
@@ -563,11 +578,11 @@ function AqiqahForm() {
                   {saran.status === "jauh" && <>Hari ke-7 ({tanggalPanjang(hitung!.hariKetujuh)}) di luar batas pesan online. Silakan <a href={linkCs(`Halo Yassalam, saya ingin order Aqiqah di outlet ${OUTLET_LABEL[outlet]} untuk ${tanggalPanjang(hitung!.hariKetujuh)}.`)} target="_blank" rel="noreferrer" className="font-bold underline">hubungi CS kami</a>.</>}
                 </div>
               )}
-              <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <p className={labelClass}>Tanggal {cara === "antar" ? "Diantar" : "Diambil"}</p>
-                  <Kalender min={tglMin} max={tglMax} nilai={tanggal} hariKetujuh={hitung?.hariKetujuh} tutup={tanggalTutup} onPilih={(t) => { setTanggal(t); setTanggalDipilih(true); if (jam && !jamBolehPada(t, jam)) setJam(""); }} />
-                  {tanggal && !tanggalTutup(tanggal) && <p className="text-sm font-bold text-[#5C3D1A] mt-2">{tanggalPanjang(tanggal)}</p>}
+                  <label htmlFor="tgl" className={labelClass}>Tanggal</label>
+                  <input id="tgl" type="date" min={tglMin} max={tglMax} value={tanggal} onChange={(e) => pilihTanggal(e.target.value)} className={inputClass} />
+                  {tolakTanggal && <p role="alert" className="text-sm text-[#A33A2F] font-semibold mt-1.5">{tolakTanggal}</p>}
                   {hitung && tanggal && !tanggalTutup(tanggal) && (
                     tanggal === hitung.hariKetujuh
                       ? <p className="text-xs text-[#1F6B40] font-semibold mt-1.5">✓ Tepat hari ke-7 sesuai sunnah</p>
@@ -575,7 +590,7 @@ function AqiqahForm() {
                   )}
                 </div>
                 <div>
-                  <p className={labelClass}>Jam {cara === "antar" ? "Diantar" : "Diambil"}</p>
+                  <p className={labelClass}>Jam</p>
                   <div className="flex gap-2">
                     <select aria-label="Jam" value={jam.split(":")[0] || ""} onChange={(e) => setJam(gabungJam(e.target.value, jam.split(":")[1] || ""))} className={inputClass}>
                       <option value="">Jam</option>
@@ -590,7 +605,7 @@ function AqiqahForm() {
                       ))}
                     </select>
                   </div>
-                  <p className="text-xs text-[#8B7355] mt-1.5">{cara === "antar" ? "Pengantaran hanya" : "Pengambilan di outlet"} pukul {jamTeks(jamHari.buka)}–{jamTeks(jamHari.tutup)}.</p>
+                  <p className="text-xs text-[#8B7355] mt-1.5">{cara === "antar" ? "Pengantaran" : "Pengambilan"} hanya pukul {jamTeks(jamHari.buka)}–{jamTeks(jamHari.tutup)}.</p>
                 </div>
               </div>
               </>
