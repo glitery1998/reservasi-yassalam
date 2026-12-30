@@ -1,9 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
-import { OUTLET_LABEL, formatRupiah, formatTanggal, kirimWa, normalizeWhatsapp, posKeyValid, supabaseAdmin } from "../../../pre-order/_po";
+import { after, NextRequest, NextResponse } from "next/server";
+import { OUTLET_LABEL, formatRupiah, formatTanggal, kirimWa, kirimWaBerkas, normalizeWhatsapp, posKeyValid, supabaseAdmin } from "../../../pre-order/_po";
+import { namaPdf } from "../../../pre-order/_pdf";
 import { denganCatatan } from "../../../_catatanWa";
 import { catatanAqiqah } from "../../../../aqiqah/sunnah";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 /**
  * Tablet POS menandai Pre Order online DITERIMA setelah PO-nya berhasil dibuat di POS.
@@ -43,8 +45,16 @@ export async function POST(req: NextRequest) {
     (po.cara === "antar" ? `Ongkos kirim: ${ongkir > 0 ? formatRupiah(ongkir) : "gratis"}\n` : "") +
     `DP diterima: ${formatRupiah(po.dp_amount)}\n` +
     (sisa > 0 ? `Sisa dibayar saat ${po.cara === "antar" ? "diantar" : "diambil"}: ${formatRupiah(sisa)}\n` : `Pesanan sudah lunas.\n`) +
-    `\nDetail pesanan: ${req.nextUrl.origin}/pre-order/${po.token}\n\nJazakumullah khairan 🙏`;
-  await kirimWa(normalizeWhatsapp(po.no_whatsapp), denganCatatan(pesan, po.outlet, "po"));
+    `\n`;
+  const tautan = `Cek status pesanan: ${req.nextUrl.origin}/pre-order/${po.token}\n\nJazakumullah khairan 🙏`;
+  const pdf = `${req.nextUrl.origin}/api/pre-order/${po.token}/konfirmasi.pdf`;
+  // Dikirim setelah tablet mendapat jawaban, supaya layar kasir tidak menunggu WhatsApp (batas tunggu tablet 15 detik).
+  // Bila lampiran PDF ditolak, pelanggan tetap menerima pesan teks berisi tautan PDF-nya.
+  after(async () => {
+    const nomor = normalizeWhatsapp(po.no_whatsapp);
+    const terkirim = await kirimWaBerkas(nomor, denganCatatan(`${pesan}Rincian lengkap ada di dokumen PDF ini.\n${tautan}`, po.outlet, "po"), pdf, namaPdf(po));
+    if (!terkirim) await kirimWa(nomor, denganCatatan(`${pesan}Rincian lengkap (PDF): ${pdf}\n${tautan}`, po.outlet, "po"));
+  });
 
   return NextResponse.json({ success: true });
 }

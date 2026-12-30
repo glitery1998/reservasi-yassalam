@@ -65,6 +65,29 @@ export async function kirimWa(target: string, message: string) {
   }
 }
 
+/**
+ * Kirim WA dengan lampiran dokumen: Fonnte mengambil berkasnya dari url (harus bisa dibuka dari luar).
+ * Fonnte bisa menjawab HTTP 200 dengan status false (mis. paket Fonnte tidak mendukung lampiran), itu dihitung gagal.
+ */
+export async function kirimWaBerkas(target: string, message: string, url: string, filename: string) {
+  if (!process.env.FONNTE_TOKEN || !target) return false;
+  try {
+    const res = await fetch("https://api.fonnte.com/send", {
+      method: "POST",
+      headers: { Authorization: process.env.FONNTE_TOKEN, "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ target, message, url, filename }),
+      signal: AbortSignal.timeout(20000),
+    });
+    const j = (await res.json().catch(() => null)) as { status?: boolean; reason?: string } | null;
+    if (res.ok && j?.status !== false) return true;
+    console.error("WA berkas ditolak Fonnte:", res.status, j?.reason ?? "");
+    return false;
+  } catch (e) {
+    console.error("WA berkas gagal dikirim:", e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
 export async function getSettings(keys: string[]) {
   const { data } = await supabaseAdmin.from("AppSettings").select("key, value").in("key", keys);
   return Object.fromEntries((data || []).map((r: { key: string; value: string }) => [r.key, String(r.value ?? "")]));

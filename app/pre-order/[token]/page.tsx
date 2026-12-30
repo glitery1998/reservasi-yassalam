@@ -71,6 +71,9 @@ export default function StatusPreOrderPage() {
         <div className="bg-white border border-[#E8DCC8] rounded-2xl p-5">
           <span className={`inline-block text-sm font-bold px-3 py-1 rounded-full ${st.cls}`}>{st.label}</span>
           <p className="text-[#5C3D1A] mt-3 text-sm leading-relaxed">{st.teks}</p>
+          {p.status === "diterima" && (
+            <a href={`/api/pre-order/${token}/konfirmasi.pdf`} target="_blank" rel="noreferrer" className="mt-4 flex items-center justify-center h-12 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold">Buka PDF konfirmasi</a>
+          )}
           {p.status === "ditolak" && p.alasan_tolak && <p className="text-sm text-[#9A2F25] mt-2">Alasan: {p.alasan_tolak}</p>}
         </div>
 
