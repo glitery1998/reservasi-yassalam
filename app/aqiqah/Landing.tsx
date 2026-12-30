@@ -680,8 +680,7 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
           </div>
           <div className="mt-10 max-w-sm mx-auto rounded-2xl border border-[#C8973E]/25 p-5 text-left">
             <p className="text-[#E9C77E] font-bold">{OUTLET_INFO[outlet].nama}</p>
-            <p className="text-white/60 text-sm mt-1">{OUTLET_INFO[outlet].alamat}</p>
-            <p className="text-white/60 text-sm">WhatsApp Aqiqah: {OUTLET_INFO[outlet].telp}</p>
+            <p className="text-white/60 text-sm mt-1">WhatsApp Aqiqah: {OUTLET_INFO[outlet].telp}</p>
             <Link href="/aqiqah" className="inline-block mt-3 text-xs text-[#C8973E]/70 hover:text-[#C8973E] underline underline-offset-2">Ganti outlet</Link>
           </div>
         </div>
