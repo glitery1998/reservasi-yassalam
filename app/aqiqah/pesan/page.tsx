@@ -28,12 +28,34 @@ const tglPendek = (iso: string) => {
 /** Jam sekarang di WIB ("14:05"), untuk menolak jam lahir yang belum terjadi */
 const jamSekarangJakarta = () => new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false });
 
+// Isian form disimpan di tab ini supaya tidak hilang saat halaman dimuat ulang; hilang sendiri saat tab ditutup atau pesanan terkirim.
+// Foto bukti transfer tidak bisa disimpan peramban, jadi perlu dipilih lagi.
+const KUNCI_ISIAN = "yassalam_isian_aqiqah";
+type Isian = {
+  outlet: string; dariDepan: string; langkah: 1 | 2 | 3 | 4; namaAnak: string; jk: JenisKelamin | ""; anakKe: string; namaAyah: string; namaIbu: string; namaOrtu: string;
+  tglLahir: string; jamLahir: string; tanggal: string; tanggalDipilih: boolean; jam: string; cara: "ambil" | "antar" | ""; alamat: string; keranjang: Baris[];
+  nama: string; wa: string; catatan: string; dpMode: "50" | "lunas" | "lain"; dpLain: string; pengirim: string;
+};
+function bacaIsian(outlet: string | null, dariDepan: string): Partial<Isian> {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(KUNCI_ISIAN) ?? "null") as Isian | null;
+    if (!d || !outlet) return {};
+    // Pindah outlet: paket, jadwal & harga berbeda, jadi hanya data orangnya yang dipakai lagi
+    const x: Partial<Isian> = d.outlet === outlet ? { ...d } : { ...d, langkah: 1, keranjang: [], tanggal: "", tanggalDipilih: false, jam: "" };
+    // Baru datang dari "Hitung Hari ke-7" dengan data lahir lain: data barunya yang dipakai
+    if (dariDepan && d.dariDepan !== dariDepan) { delete x.tglLahir; delete x.jamLahir; delete x.jk; x.langkah = 1; x.tanggalDipilih = false; }
+    return x;
+  } catch { return {}; }
+}
+
 function AqiqahForm() {
   const router = useRouter();
   const params = useSearchParams();
   const outlet = params.get("outlet") === "jogja" ? "jogja" : params.get("outlet") === "solo" ? "solo" : null;
 
-  const [langkah, setLangkah] = useState<1 | 2 | 3 | 4>(1);
+  const dariDepan = ["lahir", "jam", "jk"].some((k) => params.get(k)) ? ["lahir", "jam", "jk"].map((k) => params.get(k) ?? "").join("|") : "";
+  const [simpan] = useState(() => bacaIsian(outlet, dariDepan));
+  const [langkah, setLangkah] = useState<1 | 2 | 3 | 4>(simpan.langkah ?? 1);
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [langkah]);
@@ -50,27 +72,27 @@ function AqiqahForm() {
   const [libur, setLibur] = useState<Libur[]>(awal?.libur ?? []);
 
   // Data anak (tanggal/jam lahir & jenis kelamin bisa sudah diisi dari "Hitung Hari ke-7" di halaman depan)
-  const [namaAnak, setNamaAnak] = useState("");
-  const [jk, setJk] = useState<JenisKelamin | "">(() => (params.get("jk") === "L" ? "L" : params.get("jk") === "P" ? "P" : ""));
-  const [anakKe, setAnakKe] = useState("");
-  const [namaAyah, setNamaAyah] = useState("");
-  const [namaIbu, setNamaIbu] = useState("");
-  const [namaOrtu, setNamaOrtu] = useState("");
-  const [tglLahir, setTglLahir] = useState(() => (/^\d{4}-\d{2}-\d{2}$/.test(params.get("lahir") ?? "") ? params.get("lahir")! : ""));
-  const [jamLahir, setJamLahir] = useState(() => (/^\d{2}:\d{2}$/.test(params.get("jam") ?? "") ? params.get("jam")! : ""));
+  const [namaAnak, setNamaAnak] = useState(simpan.namaAnak ?? "");
+  const [jk, setJk] = useState<JenisKelamin | "">(() => simpan.jk ?? (params.get("jk") === "L" ? "L" : params.get("jk") === "P" ? "P" : ""));
+  const [anakKe, setAnakKe] = useState(simpan.anakKe ?? "");
+  const [namaAyah, setNamaAyah] = useState(simpan.namaAyah ?? "");
+  const [namaIbu, setNamaIbu] = useState(simpan.namaIbu ?? "");
+  const [namaOrtu, setNamaOrtu] = useState(simpan.namaOrtu ?? "");
+  const [tglLahir, setTglLahir] = useState(() => simpan.tglLahir ?? (/^\d{4}-\d{2}-\d{2}$/.test(params.get("lahir") ?? "") ? params.get("lahir")! : ""));
+  const [jamLahir, setJamLahir] = useState(() => simpan.jamLahir ?? (/^\d{2}:\d{2}$/.test(params.get("jam") ?? "") ? params.get("jam")! : ""));
   const [lihatDalil, setLihatDalil] = useState(false);
 
   // Jadwal
-  const [tanggal, setTanggal] = useState("");
+  const [tanggal, setTanggal] = useState(simpan.tanggal ?? "");
   // true setelah pelanggan memilih sendiri tanggal di langkah Jadwal (pilihan itu tidak dikosongkan otomatis)
-  const [tanggalDipilih, setTanggalDipilih] = useState(false);
-  const [jam, setJam] = useState("");
+  const [tanggalDipilih, setTanggalDipilih] = useState(simpan.tanggalDipilih ?? false);
+  const [jam, setJam] = useState(simpan.jam ?? "");
   // Belum dipilih sampai pelanggan memilih sendiri di langkah Jadwal
-  const [cara, setCara] = useState<"ambil" | "antar" | "">("");
-  const [alamat, setAlamat] = useState("");
+  const [cara, setCara] = useState<"ambil" | "antar" | "">(simpan.cara ?? "");
+  const [alamat, setAlamat] = useState(simpan.alamat ?? "");
 
   // Paket
-  const [keranjang, setKeranjang] = useState<Baris[]>([]);
+  const [keranjang, setKeranjang] = useState<Baris[]>(simpan.keranjang ?? []);
   const [pilih, setPilih] = useState<Paket | null>(null);
   const [pilihVarian, setPilihVarian] = useState<number | null>(null);
   // Pilihan wajib tambahan per grup (mis. "Variant Nasi Aqiqah"): nama grup → Id pilihan
@@ -80,12 +102,12 @@ function AqiqahForm() {
   const [pilihCatatan, setPilihCatatan] = useState("");
 
   // Pemesan & bayar
-  const [nama, setNama] = useState("");
-  const [wa, setWa] = useState("");
-  const [catatan, setCatatan] = useState("");
-  const [dpMode, setDpMode] = useState<"50" | "lunas" | "lain">("50");
-  const [dpLain, setDpLain] = useState("");
-  const [pengirim, setPengirim] = useState("");
+  const [nama, setNama] = useState(simpan.nama ?? "");
+  const [wa, setWa] = useState(simpan.wa ?? "");
+  const [catatan, setCatatan] = useState(simpan.catatan ?? "");
+  const [dpMode, setDpMode] = useState<"50" | "lunas" | "lain">(simpan.dpMode ?? "50");
+  const [dpLain, setDpLain] = useState(simpan.dpLain ?? "");
+  const [pengirim, setPengirim] = useState(simpan.pengirim ?? "");
   const [bukti, setBukti] = useState<File | null>(null);
   const [buktiUrl, setBuktiUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -99,6 +121,13 @@ function AqiqahForm() {
   const [galat, setGalat] = useState("");
   const [tersalin, setTersalin] = useState(false);
 
+  const terkirim = useRef(false);
+  useEffect(() => {
+    if (!outlet || terkirim.current) return;
+    const d: Isian = { outlet, dariDepan: dariDepan || (simpan.dariDepan ?? ""), langkah, namaAnak, jk, anakKe, namaAyah, namaIbu, namaOrtu, tglLahir, jamLahir, tanggal, tanggalDipilih, jam, cara, alamat, keranjang, nama, wa, catatan, dpMode, dpLain, pengirim };
+    try { sessionStorage.setItem(KUNCI_ISIAN, JSON.stringify(d)); } catch { /* penyimpanan peramban dimatikan: form tetap jalan */ }
+  }, [outlet, dariDepan, simpan, langkah, namaAnak, jk, anakKe, namaAyah, namaIbu, namaOrtu, tglLahir, jamLahir, tanggal, tanggalDipilih, jam, cara, alamat, keranjang, nama, wa, catatan, dpMode, dpLain, pengirim]);
+
   useEffect(() => {
     if (!outlet) return;
     let batal = false;
@@ -109,6 +138,14 @@ function AqiqahForm() {
       setVarian(d.varian);
       setAddon(d.addon);
       setPaket(d.aqiqah.paket);
+      // Keranjang yang tersimpan dicocokkan dengan menu terbaru: harga ikut yang sekarang, paket yang sudah tidak ada dikeluarkan
+      setKeranjang((k) => k.flatMap((b) => {
+        const p = d.aqiqah.paket.find((x) => x.Id === b.menuId);
+        const idVarian = [...(b.varianId ? [b.varianId] : []), ...b.varianLainIds];
+        const v = d.varian.filter((x) => idVarian.includes(x.Id)), a = d.addon.filter((x) => b.addonIds.includes(x.Id));
+        if (!p || v.length !== idVarian.length || a.length !== b.addonIds.length) return [];
+        return [{ ...b, satuan: p.harga + [...v, ...a].reduce((t, x) => t + x.harga_tambahan, 0) }];
+      }));
       setGagal(false);
       setLoading(false);
     };
@@ -178,7 +215,7 @@ function AqiqahForm() {
     }
   }
   // Tanggal & jam lahir dari halaman depan: tanggal acara diisi hari ke-7 sekali, setelah aturan tanggal & libur termuat
-  const isianAwal = useRef(!!(tglLahir && jamLahir));
+  const isianAwal = useRef(simpan.tglLahir === undefined && !!(tglLahir && jamLahir));
   useEffect(() => {
     if (loading || !isianAwal.current) return;
     isianAwal.current = false;
@@ -292,6 +329,8 @@ function AqiqahForm() {
         setMengirim(false);
         return;
       }
+      terkirim.current = true;
+      try { sessionStorage.removeItem(KUNCI_ISIAN); } catch { /* diabaikan */ }
       router.push(`/pre-order/${json.token}`);
     } catch {
       setGalat("Pesanan gagal dikirim karena koneksi terputus. Coba lagi.");

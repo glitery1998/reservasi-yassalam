@@ -12,7 +12,7 @@ export const PACK = [50, 60, 70] as const;
 
 export type PaketKatalog = { id: string; nama: string; beras: "Beras Lokal" | "Beras Basmati"; badge?: string; harga: [number, number, number]; isi: string[]; catatan?: string };
 
-const TAMBAHAN_REGULAR = "Tambahan: Mineral 300 ml + Buah Rp 10.000 · Goodie Bag + Hangtag Rp 10.000";
+const TAMBAHAN_REGULAR = "Tambahan: Mineral 300 ml + Buah Rp 10.000";
 
 // Urut dari harga termurah, isi sesuai poster tiap paket
 export const PAKET: PaketKatalog[] = [
@@ -43,9 +43,6 @@ export const KATALOG: HalamanKatalog[] = [
   ["paket-reguler-lokal", "Aqiqah Regular Package · Beras Lokal"], ["katalog-13", "Paket Regular (thinwall)"],
   ["paket-reguler-basmati", "Aqiqah Regular Package · Beras Basmati"], ["katalog-15", "Paket Regular (thinwall)"],
 ];
-
-/** Foto hidangan untuk slideshow di bagian Pilihan Nasi */
-export const SLIDE_NASI = KATALOG.filter(([f]) => ["katalog-05", "katalog-07", "katalog-09", "katalog-11", "katalog-13", "katalog-15"].includes(f));
 
 export const fotoKatalog = (f: string) => `/katalog-aqiqah/${f}.webp`;
 /** srcSet halaman katalog: 600 px untuk tampilan kecil, 1000 px untuk layar besar / penampil */

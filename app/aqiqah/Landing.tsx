@@ -10,7 +10,7 @@ import FloatingWA from "../FloatingWA";
 import { siapkanDataPo, todayJakarta } from "../pre-order/dataPo";
 import { hitungHariKetujuh, kambingSunnah, tanggalPanjang } from "./sunnah";
 import type { JenisKelamin } from "./sunnah";
-import { DESAIN, HARGA_MULAI, KATALOG, OUTLET_LABEL, PACK, PAKET, SLIDE_NASI, WA_CS, fotoDesain, fotoKatalog, outletValid, pola, srcSetKatalog } from "./katalog";
+import { DESAIN, HARGA_MULAI, KATALOG, OUTLET_LABEL, PACK, PAKET, WA_CS, fotoDesain, fotoKatalog, outletValid, pola, srcSetKatalog } from "./katalog";
 import type { KendaliBuku } from "./KatalogFlipbook";
 
 // Halaman Aqiqah per outlet (/aqiqah?outlet=solo|jogja), alurnya seperti reservasi: dari beranda pilih Aqiqah → pilih outlet →
@@ -35,13 +35,8 @@ type Penampil = { daftar: Lihat[]; ke: number } | null;
 const geserDaftar = (d: number) => (l: Penampil): Penampil => (l ? { ...l, ke: (l.ke + d + l.daftar.length) % l.daftar.length } : l);
 const halamanLihat = KATALOG.map(([f, judul]): Lihat => ({ src: fotoKatalog(f), srcSet: srcSetKatalog(f), judul, paket: f.startsWith("paket-") }));
 
-const P = Object.fromEntries(PAKET.map((p) => [p.id, p]));
 const KOLOM = [["Regular", "Lokal / Basmati"], ["Zen", "Beras Lokal"], ["Mumtaz", "Beras Lokal"], ["Laziz", "Beras Basmati"], ["Exclusive", "Beras Basmati"]];
 type Sel = string | string[];
-const hargaBaris = (i: number): Sel[] => [
-  [`Lokal ${jt(P["reguler-lokal"].harga[i])}`, `Basmati ${jt(P["reguler-basmati"].harga[i])}`],
-  jt(P.zen.harga[i]), jt(P.mumtaz.harga[i]), jt(P.laziz.harga[i]), jt(P.exclusive.harga[i]),
-];
 // Regular Lokal & Basmati isinya sama, jadi digabung satu kolom
 const BARIS: [string, Sel[]][] = [
   ["Jenis beras", ["Lokal / Basmati", "Lokal", "Lokal", "Basmati", "Basmati"]],
@@ -52,13 +47,10 @@ const BARIS: [string, Sel[]][] = [
   ["Krengsengan / sambal goreng (pilih salah satu)", ["✓", "✓", "✓", "✓", "✓"]],
   ["Nama bayi & doa aqiqah", ["Stiker", "Hangtag", "Hangtag", "Hangtag", "Hangtag"]],
   ["Stiker dus nama bayi", ["✓", "✓", "✓", "✓", "✓"]],
+  ["Sertifikat aqiqah", ["✓", "✓", "✓", "✓", "✓"]],
   ["Air mineral + buah", ["+Rp 10rb", "–", "–", "–", "✓ 330 ml + apel Fuji"]],
-  ["Goodie bag + hangtag", ["+Rp 10rb", "–", "–", "–", "–"]],
-  ["Kemasan", ["Thinwall", "Exclusive", "Exclusive", "Exclusive", "Exclusive + nampan personal"]],
+  ["Kemasan", ["Box Thinwall", "Box Zen", "Box Mumtaz", "Box Laziz", "Box Exclusive"]],
   ["Alat makan", ["✓", "✓", "✓", "✓", "✓"]],
-  ["Harga 50 pack", hargaBaris(0)],
-  ["Harga 60 pack", hargaBaris(1)],
-  ["Harga 70 pack", hargaBaris(2)],
 ];
 
 const LANGKAH = [
@@ -80,6 +72,24 @@ const judulBagian = (kecil: string, besar: string, gelap = false) => (
 function gulirKe(e: MouseEvent, id: string) {
   e.preventDefault();
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+const SEMUA_PAKET = ["Regular", "Zen", "Mumtaz", "Laziz", "Exclusive"];
+/** Kotak "paket mana yang dapat": kelima paket selalu ditulis, ✓ hijau = dapat, ✕ abu-abu = tidak */
+function KotakPaket({ benda, dapat, catatan }: { benda: string; dapat: string[]; catatan: string }) {
+  return (
+    <div className="rounded-2xl bg-[#FDF6EC] border-2 border-[#E9C77E] p-4">
+      <p className="font-bold text-[#5C3D1A] text-sm">Paket yang mendapat {benda}:</p>
+      <ul className="mt-3 flex flex-wrap gap-2">
+        {SEMUA_PAKET.map((p) => dapat.includes(p) ? (
+          <li key={p} className="rounded-xl border-2 border-[#1F6B40]/50 bg-[#E6F1EA] text-[#1F6B40] text-sm font-bold px-3 py-1.5">✓ {p}</li>
+        ) : (
+          <li key={p} className="rounded-xl border-2 border-dashed border-[#D9CDB8] text-[#8B7355] text-sm px-3 py-1.5" aria-label={`${p}: tidak dapat`}>✕ {p}</li>
+        ))}
+      </ul>
+      <p className="text-xs text-[#8B7355] mt-3 leading-relaxed">{catatan}</p>
+    </div>
+  );
 }
 
 export default function HalamanAqiqah() {
@@ -136,10 +146,8 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
   const [gradasiKe, setGradasiKe] = useState(gradasiBeranda);
   const [lihat, setLihat] = useState<Penampil>(null);
   const [jkDesain, setJkDesain] = useState<JenisKelamin>("L");
-  const [nasiKe, setNasiKe] = useState(0);
   const [halBuku, setHalBuku] = useState(0);
   const kendaliBuku = useRef<KendaliBuku | null>(null);
-  const baruDigeser = useRef(false);
   const xSentuh = useRef<number | null>(null);
 
   // Hitung hari ke-7
@@ -157,13 +165,6 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
     const t = setTimeout(() => setGradasiKe((k) => (k + 1) % GRADASI.length), 4000);
     return () => clearTimeout(t);
   }, [gradasiKe]);
-  // Slideshow foto hidangan: ganti tiap 4 detik; digeser/diklik → hitungan 4 detik mulai lagi
-  useEffect(() => {
-    const t = setTimeout(() => setNasiKe((k) => (k + 1) % SLIDE_NASI.length), 4000);
-    return () => clearTimeout(t);
-  }, [nasiKe]);
-  const geserNasi = (d: number) => setNasiKe((k) => (k + d + SLIDE_NASI.length) % SLIDE_NASI.length);
-
   const geserLihat = (d: number) => setLihat(geserDaftar(d));
   // Penampil gambar besar: panah keyboard & Esc
   const penampilTerbuka = !!lihat;
@@ -208,12 +209,6 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
 
   const tombolEmas = "bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold";
   const kartuPutih = "bg-white rounded-3xl border border-[#EADFCB] shadow-lg shadow-[#C8973E]/5";
-  const termasuk = (isi: ReactNode) => (
-    <div className="rounded-2xl bg-[#FDF6EC] border border-[#F1E7D6] px-4 py-3 text-sm">
-      <p className="text-[#8B7355]">Termasuk di paket</p>
-      {isi}
-    </div>
-  );
   const latarDesain = jkDesain === "L" ? "bg-[#EAF4FB]" : "bg-[#FCEEF1]";
   const sedangLihat = lihat ? lihat.daftar[lihat.ke] : null;
 
@@ -418,10 +413,7 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
                 <li className="flex gap-2"><span className="text-[#C8973E]">•</span><span><b>Bentuk:</b> {jkDesain === "L" ? "baju bayi (jumper) biru muda bergaris emas" : "gaun putih bermotif bunga dengan rok merah muda, di gantungan baju berpita"}</span></li>
               </ul>
               <div className="mt-4">
-                {termasuk(<>
-                  <p className="font-bold text-[#5C3D1A]">Zen · Mumtaz · Laziz · Exclusive</p>
-                  <p className="text-xs text-[#8B7355] mt-1">Paket Regular: bisa ditambah Goodie Bag + Hangtag Rp 10.000</p>
-                </>)}
+                <KotakPaket benda="hangtag" dapat={["Zen", "Mumtaz", "Laziz", "Exclusive"]} catatan="Setiap kotak digantungi satu hangtag, tanpa biaya tambahan. Paket Regular tidak memakai hangtag; nama bayi dan doanya dicetak di stiker tutup kotak." />
               </div>
             </div>
           </div>
@@ -435,11 +427,9 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
               <div className="p-6 flex-1 flex flex-col">
                 <h3 className="font-serif text-xl font-bold text-[#3D2810]">Stiker Tutup Thinwall</h3>
                 <p className="text-sm text-[#8B7355] mt-2 leading-relaxed">Ditempel di tutup setiap kotak thinwall. Berisi basmalah, ucapan syukur atas kelahiran, nama lengkap & anak ke-berapa, tanggal & jam lahir, doa, nama orang tua, serta logo & alamat Yassalam.</p>
-                <p className="text-sm text-[#5C3D1A] mt-2"><b>Desain:</b> {jkDesain === "L" ? "langit biru dengan bulan & balon udara bertulisan \"BOY\"" : "merah muda dengan pita \"Tasyakuran Aqiqah\" dan hiasan \"GIRL\""}</p>
-                <div className="mt-auto pt-4 flex flex-wrap items-center gap-2 text-sm">
-                  <span className="text-[#8B7355]">Termasuk di paket</span>
-                  <span className="font-bold text-[#5C3D1A] bg-[#FDF6EC] border border-[#F1E7D6] rounded-full px-3 py-1">Regular (Lokal & Basmati)</span>
-                  <button onClick={() => bukaKatalog("katalog-13")} className="text-[#A67B2E] underline text-xs ml-auto">Lihat contoh terpasang ›</button>
+                <div className="mt-auto pt-4">
+                  <KotakPaket benda="stiker tutup" dapat={["Regular"]} catatan="Untuk Paket Regular, baik beras lokal maupun basmati, karena kotaknya thinwall (kotak plastik bertutup). Paket lain memakai box khusus dan mendapat hangtag." />
+                  <button onClick={() => bukaKatalog("katalog-13")} className="mt-3 text-[#A67B2E] underline text-sm">Lihat contoh terpasang di kotak ›</button>
                 </div>
               </div>
             </div>
@@ -451,7 +441,9 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
               <div className="p-6 flex-1 flex flex-col">
                 <h3 className="font-serif text-xl font-bold text-[#3D2810]">Sertifikat Aqiqah</h3>
                 <p className="text-sm text-[#8B7355] mt-2 leading-relaxed">Bukti tertulis bahwa sunnah aqiqah ananda telah dilaksanakan: tanggal pelaksanaan aqiqah, nama orang tua, nama lengkap anak, tanggal & jam lahir, dan doa, lengkap dengan logo Yassalam.</p>
-                <p className="text-sm text-[#5C3D1A] mt-2"><b>Desain:</b> {jkDesain === "L" ? "bingkai emas, latar biru muda bermotif balon & \"BOY\"" : "bingkai emas, latar merah muda bermotif \"GIRL\""}</p>
+                <div className="mt-auto pt-4">
+                  <KotakPaket benda="sertifikat" dapat={SEMUA_PAKET} catatan="Semua paket mendapat sertifikat aqiqah atas nama ananda." />
+                </div>
               </div>
             </div>
           </div>
@@ -461,13 +453,12 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
             <button onClick={() => bukaDesain("dus")} className={`${latarDesain} w-full p-4 sm:p-6 block transition-colors`} aria-label="Perbesar desain stiker dus">
               <img key={jkDesain} src={fotoDesain("stiker-dus", jkDesain)} alt={`Stiker dus anak ${jkDesain === "L" ? "laki-laki" : "perempuan"}`} width={1600} height={519} loading="lazy" decoding="async" className="w-full h-auto rounded-lg shadow-md" />
             </button>
-            <div className="p-6 grid md:grid-cols-3 gap-4 items-start">
-              <div className="md:col-span-2">
+            <div className="p-6 grid md:grid-cols-2 gap-6 items-start">
+              <div>
                 <h3 className="font-serif text-xl font-bold text-[#3D2810]">Stiker Dus</h3>
                 <p className="text-sm text-[#8B7355] mt-2 leading-relaxed">Stiker panjang yang ditempel melingkar di dus. Bagian tengah: logo Yassalam, nama lengkap anak, anak ke-berapa, tanggal & jam lahir. Sisi kiri: hadits aqiqah (HR. Ibnu Majah). Sisi kanan: alamat & nomor WhatsApp Yassalam Solo dan Jogja.</p>
-                <p className="text-sm text-[#5C3D1A] mt-2"><b>Desain:</b> {jkDesain === "L" ? "putih bermotif bayi, balon udara \"BOY\" & bulan, bingkai biru muda" : "merah muda bermotif bayi, hiasan \"GIRL\" & balok BABY, bingkai merah muda"}</p>
               </div>
-              {termasuk(<p className="font-bold text-[#5C3D1A]">Semua paket</p>)}
+              <KotakPaket benda="stiker dus" dapat={SEMUA_PAKET} catatan="Semua paket mendapat stiker dus bertuliskan nama ananda." />
             </div>
           </div>
 
@@ -490,62 +481,6 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
                   </li>
                 ))}
               </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ===== PILIHAN NASI + slideshow foto hidangan ===== */}
-      <section className="relative py-16 sm:py-20 px-4 bg-[#1a0f07] text-white overflow-hidden">
-        <div className="absolute inset-0 opacity-[0.06]" style={pola} />
-        <div className="relative max-w-6xl mx-auto grid lg:grid-cols-2 gap-8 items-center">
-          <div>
-            {judulBagian("Menu Nasi", "Tiga Nasi Khas Timur Tengah", true)}
-            <div className="mt-6 space-y-4">
-              {[
-                ["Nasi Mandhi", "Nasi khas Yaman yang memiliki citarasa gurih dengan rempah yang ringan beraroma smokey (dari proses pengolahan melalui mashuyat/pengasapan). Paduan saffron merah & kuning menjadikan nasi mandhi sangat lezat disantap bersama lahm (kambing) oven beserta kondimen lainnya.", "Beras Basmati: Regular Basmati, Laziz, Exclusive"],
-                ["Nasi Kabuli", "Nasi khas peranakan arab ini bercitarasa kaya rempah. Bagi pecinta nasi dengan rempah yang kuat, nasi kabuli solusinya.", "Tersedia di semua paket"],
-                ["Nasi Kabsah", "Nasi khas Jazirah Arab ini bercitarasa aneka rempah berpadu pasta tomat menghasilkan rasa yang sangat nikmat & wajib dicoba.", "Tersedia di semua paket"],
-              ].map(([n, d, t]) => (
-                <div key={n} className="rounded-2xl bg-white/5 border border-[#C8973E]/25 p-5">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-serif text-xl text-[#E9C77E]">{n}</h3>
-                    {n === "Nasi Mandhi" && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#C8973E] text-white">Best Seller</span>}
-                  </div>
-                  <p className="text-sm text-white/75 mt-1.5 leading-relaxed">{d}</p>
-                  <p className="text-xs text-[#C8973E] mt-2">{t}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div>
-            <div className="relative rounded-3xl overflow-hidden shadow-2xl bg-[#2a1a0e] aspect-[1000/1414]"
-              onTouchStart={(e) => { xSentuh.current = e.touches[0].clientX; }}
-              onTouchEnd={(e) => {
-                if (xSentuh.current === null) return;
-                const dx = e.changedTouches[0].clientX - xSentuh.current;
-                xSentuh.current = null;
-                if (Math.abs(dx) > 40) {
-                  baruDigeser.current = true;
-                  setTimeout(() => { baruDigeser.current = false; }, 400);
-                  geserNasi(dx < 0 ? 1 : -1);
-                }
-              }}>
-              {SLIDE_NASI.map(([f, judul], i) => (
-                <button key={f} onClick={() => { if (!baruDigeser.current) bukaKatalog(f); }} aria-label={`Perbesar foto ${judul}`} tabIndex={i === nasiKe ? 0 : -1}
-                  className={`absolute inset-0 transition-opacity duration-1000 ${i === nasiKe ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
-                  <img src={fotoKatalog(f)} srcSet={srcSetKatalog(f)} sizes="(min-width: 1024px) 560px, 100vw" alt={judul} width={1000} height={1414} loading="lazy" decoding="async" className="w-full h-full object-cover" />
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center justify-center gap-3 mt-4">
-              <button onClick={() => geserNasi(-1)} aria-label="Foto sebelumnya" className="w-10 h-10 rounded-full border border-[#C8973E]/40 text-[#E9C77E] text-2xl leading-none">‹</button>
-              <div className="flex items-center gap-2">
-                {SLIDE_NASI.map(([f], i) => (
-                  <button key={f} onClick={() => setNasiKe(i)} aria-label={`Foto ${i + 1}`} className={`h-2.5 rounded-full transition-all ${i === nasiKe ? "w-7 bg-[#C8973E]" : "w-2.5 bg-[#C8973E]/30"}`} />
-                ))}
-              </div>
-              <button onClick={() => geserNasi(1)} aria-label="Foto berikutnya" className="w-10 h-10 rounded-full border border-[#C8973E]/40 text-[#E9C77E] text-2xl leading-none">›</button>
             </div>
           </div>
         </div>
