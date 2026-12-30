@@ -179,7 +179,7 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
     ["Berapa DP-nya? Boleh langsung lunas?", "DP minimal 50% dari total, dibayar lewat transfer saat memesan. Sisanya dibayar saat pesanan diambil atau diantar. Boleh juga langsung lunas."],
     ["Family S dan Family M untuk berapa orang?", "Family S untuk 5 porsi, Family M untuk 10 porsi. Lauknya bisa ayam, kambing, atau campuran keduanya."],
     ["Bisa pilih lebih dari satu rasa nasi?", "Bisa. Pilih 3 rasa untuk mendapatkan Mandhi, Kabsah, dan Kabuli sekaligus dalam satu hidangan."],
-    ["Bagaimana kalau jadwalnya mau diubah?", "Hubungi CS outlet lewat WhatsApp, admin akan membantu mengubah jadwalnya."],
+    ["Bagaimana kalau jadwalnya mau diubah?", "Bisa, paling lambat H-1 sebelum tanggal pesanan diambil atau diantar. Hubungi CS outlet lewat WhatsApp, admin akan membantu mengubah jadwalnya."],
   ];
 
   const belumAda = gagal && !data ? (
