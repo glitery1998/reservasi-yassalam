@@ -7,6 +7,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import FloatingWA from "../FloatingWA";
+import { LatarGradasi, PilihOutlet } from "../LatarPembuka";
 import { siapkanDataPo, todayJakarta } from "../pre-order/dataPo";
 import { hitungHariKetujuh, kambingSunnah, tanggalPanjang } from "./sunnah";
 import type { JenisKelamin } from "./sunnah";
@@ -21,15 +22,6 @@ const KatalogFlipbook = dynamic(() => import("./KatalogFlipbook"), { ssr: false 
 
 const rp = (n: number) => "Rp " + n.toLocaleString("id-ID");
 const jt = (n: number) => (n / 1e6).toLocaleString("id-ID", { maximumFractionDigits: 2 }) + " jt";
-// Sama dengan pembuka halaman awal: 3 gradasi gelap bergantian + efek zoom pelan
-const GRADASI = ["from-[#2a1a0e] via-[#3a2415] to-[#1a0f07]", "from-[#3a2a12] via-[#4a3018] to-[#241608]", "from-[#241a10] via-[#3a2818] to-[#150c05]"];
-
-/** Gradasi yang sedang tampil di beranda (disimpan app/page.tsx), supaya latar tidak melompat saat pindah halaman.
-    Aman di useState: halaman ini memakai useSearchParams, jadi hanya digambar di peramban. */
-const gradasiBeranda = () => {
-  try { return (Number(sessionStorage.getItem("yassalam_slide_index")) || 0) % GRADASI.length; } catch { return 0; }
-};
-
 type Lihat = { src: string; srcSet?: string; judul: string; paket?: boolean };
 type Penampil = { daftar: Lihat[]; ke: number } | null;
 const geserDaftar = (d: number) => (l: Penampil): Penampil => (l ? { ...l, ke: (l.ke + d + l.daftar.length) % l.daftar.length } : l);
@@ -94,56 +86,11 @@ function KotakPaket({ benda, dapat, catatan }: { benda: string; dapat: string[];
 
 export default function HalamanAqiqah() {
   const outlet = outletValid(useSearchParams().get("outlet"));
-  return outlet ? <Landing key={outlet} outlet={outlet} /> : <PilihOutletAqiqah />;
-}
-
-/** Tanpa outlet (link langsung /aqiqah): pilih outlet dulu, tampilannya sama dengan pilihan outlet di beranda */
-function PilihOutletAqiqah() {
-  const router = useRouter();
-  const [gradasiKe, setGradasiKe] = useState(gradasiBeranda);
-  useEffect(() => {
-    router.prefetch("/aqiqah?outlet=solo");
-    router.prefetch("/aqiqah?outlet=jogja");
-  }, [router]);
-  useEffect(() => {
-    const t = setTimeout(() => setGradasiKe((k) => (k + 1) % GRADASI.length), 4000);
-    return () => clearTimeout(t);
-  }, [gradasiKe]);
-  return (
-    <div className="min-h-screen flex items-center justify-center px-6 relative overflow-hidden bg-[#1a0f07]">
-      {GRADASI.map((g, i) => (
-        <div key={g} className={`absolute inset-0 bg-gradient-to-br ${g} transition-opacity duration-[2000ms] will-change-transform`}
-          style={{ opacity: i === gradasiKe ? 1 : 0, animation: i === gradasiKe ? "kenburns 8s ease-out forwards" : "none" }} />
-      ))}
-      <div className="absolute inset-0 opacity-[0.22]" style={pola} />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#1a0f07]/75 via-[#1a0f07]/10 to-[#1a0f07]/25" />
-      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-[#C8973E] to-transparent" />
-      <div className="relative text-center max-w-md w-full z-10">
-        <Image src="/logo.PNG" alt="Yassalam" width={110} height={110} priority style={{ height: "auto" }} className="mx-auto drop-shadow-2xl animate-fadeInUp" />
-        <p className="text-[#C8973E]/40 mt-6 text-sm tracking-[0.5em] animate-fadeInUp" style={{ animationDelay: "0.1s" }}>━━━ ✦ ━━━</p>
-        <h1 className="italic text-[#C8973E] mt-5 text-3xl font-serif animate-fadeInUp" style={{ animationDelay: "0.2s" }}>Aqiqah Yassalam</h1>
-        <p className="text-gray-400 mt-4 text-sm leading-relaxed animate-fadeInUp">Pilih outlet untuk Aqiqah Anda</p>
-        <div className="mt-10 grid grid-cols-2 gap-3 sm:gap-4 animate-fadeInUp">
-          {(["solo", "jogja"] as const).map((o) => (
-            <button key={o} onClick={() => router.push(`/aqiqah?outlet=${o}`)} className="py-5 px-2 rounded-xl bg-gradient-to-r from-[#C8973E] to-[#A67B2E] text-white font-bold text-sm sm:text-base transition-all active:scale-[0.98] shadow-xl shadow-[#C8973E]/20 tracking-wide">{OUTLET_LABEL[o]}</button>
-          ))}
-          {/* Outlet baru: tampil sebagai "segera hadir", belum bisa dipilih (sama dengan beranda) */}
-          {["Semarang", "Surabaya"].map((kota) => (
-            <button key={kota} type="button" disabled aria-disabled="true" className="py-3 px-2 rounded-xl border-2 border-dashed border-[#C8973E]/35 bg-[#C8973E]/5 text-[#C8973E]/55 font-bold text-sm sm:text-base tracking-wide cursor-not-allowed flex flex-col items-center justify-center gap-0.5">
-              {kota}
-              <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C8973E]/45">Segera hadir</span>
-            </button>
-          ))}
-        </div>
-        <Link href="/" className="inline-block mt-5 text-sm text-[#C8973E]/60 hover:text-[#C8973E] transition-colors">← Kembali</Link>
-      </div>
-    </div>
-  );
+  return outlet ? <Landing key={outlet} outlet={outlet} /> : <PilihOutlet judul="Aqiqah Yassalam" layanan="Aqiqah" alamat="/aqiqah" />;
 }
 
 function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
   const router = useRouter();
-  const [gradasiKe, setGradasiKe] = useState(gradasiBeranda);
   const [lihat, setLihat] = useState<Penampil>(null);
   const [jkDesain, setJkDesain] = useState<JenisKelamin>("L");
   const [halBuku, setHalBuku] = useState(0);
@@ -161,10 +108,6 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
     const t = setTimeout(() => { void siapkanDataPo(outlet); }, 1500);
     return () => clearTimeout(t);
   }, [router, outlet]);
-  useEffect(() => {
-    const t = setTimeout(() => setGradasiKe((k) => (k + 1) % GRADASI.length), 4000);
-    return () => clearTimeout(t);
-  }, [gradasiKe]);
   const geserLihat = (d: number) => setLihat(geserDaftar(d));
   // Penampil gambar besar: panah keyboard & Esc
   const penampilTerbuka = !!lihat;
@@ -216,11 +159,7 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
     <div className="min-h-screen bg-[#FDF6EC] text-[#3D2810]">
       {/* ===== PEMBUKA (sama dengan halaman awal) ===== */}
       <section className="relative h-[90vh] min-h-[560px] bg-[#1a0f07] flex items-center justify-center overflow-hidden">
-        {GRADASI.map((g, i) => (
-          <div key={g} className={`absolute inset-0 bg-gradient-to-br ${g} transition-opacity duration-[2000ms] will-change-transform`}
-            style={{ opacity: i === gradasiKe ? 1 : 0, animation: i === gradasiKe ? "kenburns 8s ease-out forwards" : "none" }} />
-        ))}
-        <div className="absolute inset-0 opacity-[0.22]" style={pola} />
+        <LatarGradasi />
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-[#C8973E] to-transparent" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#1a0f07]/45 via-transparent to-[#1a0f07]/10" />
         <Link href="/" className="absolute top-4 left-4 sm:top-6 sm:left-6 z-20 flex items-center gap-2 text-sm font-bold text-[#C8973E] bg-[#1a0f07] border border-[#C8973E]/50 rounded-full px-5 py-3 sm:px-4 sm:py-2 shadow-lg">

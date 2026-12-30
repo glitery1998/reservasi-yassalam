@@ -1,5 +1,6 @@
 "use client";
 import { forwardRef, useState, useRef, useEffect } from "react";
+import type { RefObject } from "react";
 import HTMLFlipBook from "react-pageflip";
 
 export const TOTAL_PAGES = 35;
@@ -130,7 +131,19 @@ export const CoverPage = forwardRef<HTMLDivElement, { type: "front" | "back"; su
 );
 CoverPage.displayName = "CoverPage";
 
-export default function MenuFlipbook() {
+type PageFlipApi = { flipNext: () => void; flipPrev: () => void };
+
+// kendaliRef & onBalik (opsional): tombol ‹ › dan keterangan halaman di luar buku, dipakai halaman awal Pre Order
+export default function MenuFlipbook({ kendaliRef, onBalik }: { kendaliRef?: RefObject<{ maju: () => void; mundur: () => void } | null>; onBalik?: (indeks: number) => void } = {}) {
+  const bukuRef = useRef<{ pageFlip: () => PageFlipApi | undefined } | null>(null);
+  useEffect(() => {
+    if (!kendaliRef) return;
+    kendaliRef.current = {
+      maju: () => bukuRef.current?.pageFlip()?.flipNext(),
+      mundur: () => bukuRef.current?.pageFlip()?.flipPrev(),
+    };
+    return () => { kendaliRef.current = null; };
+  }, [kendaliRef]);
   const [pages] = useState(halamanMenu);
   const [hasInteracted, setHasInteracted] = useState(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -167,6 +180,7 @@ export default function MenuFlipbook() {
     <div className="flex justify-center pt-0 pb-10 relative">
       {/* @ts-expect-error - react-pageflip belum punya tipe TypeScript yang lengkap */}
       <HTMLFlipBook
+        ref={bukuRef}
         width={240}
         height={328}
         size="stretch"
@@ -179,7 +193,7 @@ export default function MenuFlipbook() {
         drawShadow={false}
         maxShadowOpacity={0.5}
         flippingTime={700}
-        onFlip={(e: { data: number }) => { setHasInteracted(true); playPageFlip(); muatSekitar(pages, e.data); }}
+        onFlip={(e: { data: number }) => { setHasInteracted(true); playPageFlip(); muatSekitar(pages, e.data); onBalik?.(e.data); }}
         className="rounded-2xl overflow-hidden shadow-[0_2px_0_#e8dcc8,0_4px_0_#ddd0b8,0_6px_0_#d2c4a8,0_8px_20px_rgba(0,0,0,0.25)]"
       >
         {/* Cover depan, halaman menu, lalu cover belakang hanya bila sampul depan + halaman menu ganjil: buku dua halaman

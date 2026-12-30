@@ -26,6 +26,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/menu/:berkas*", headers: [{ key: "Cache-Control", value: SIMPAN_GAMBAR_STATIS }] },
+      { source: "/foto-pre-order/:berkas*", headers: [{ key: "Cache-Control", value: SIMPAN_GAMBAR_STATIS }] },
       { source: "/katalog-aqiqah/:berkas*", headers: [{ key: "Cache-Control", value: SIMPAN_GAMBAR_STATIS }] },
       ...["/guide_point_v2.webp", "/guide_celebrate.webp", "/logo-500.webp"].map((source) => ({
         source,
