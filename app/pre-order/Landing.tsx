@@ -169,14 +169,14 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
   const langkah = [
     ["Pilih jadwal", "Tentukan tanggal & jam, lalu pilih ambil di outlet atau diantar. Isi nama dan nomor WhatsApp."],
     ["Pilih menu", "Pilih menu, jenis nasi, dan jumlahnya. Bisa tambah catatan untuk setiap menu."],
-    ["Bayar DP", "DP minimal 50% atau langsung lunas lewat transfer, lalu unggah foto bukti transfer."],
+    ["Bayar DP", "DP minimal 50% atau langsung lunas lewat transfer, lalu unggah foto bukti transfer. Pesan untuk besok (H-1) wajib lunas."],
     ["Konfirmasi admin", "Admin mengecek pembayaran, lalu rincian pesanan (PDF) dikirim ke WhatsApp Anda."],
   ];
   const tanya = [
     ["Kapan paling lambat memesan?", aturan.minHari <= 0 ? `Bisa dipesan untuk hari yang sama, sampai ${aturan.maxHari} hari ke depan.` : `Paling lambat H-${aturan.minHari}, dan bisa dipesan sampai ${aturan.maxHari} hari ke depan.`],
     ["Jam berapa pesanan bisa diambil atau diantar?", samaJam ? `Setiap hari pukul ${jamBiasa}.` : `Senin–Kamis pukul ${jamBiasa}, Jumat–Minggu pukul ${jamPekan}.`],
     ["Apakah bisa diantar?", "Bisa. Pilih “Diantar” lalu isi alamat lengkap. Ongkos kirim dikonfirmasi admin lewat WhatsApp."],
-    ["Berapa DP-nya? Boleh langsung lunas?", "DP minimal 50% dari total, dibayar lewat transfer saat memesan. Sisanya dibayar saat pesanan diambil atau diantar. Boleh juga langsung lunas."],
+    ["Berapa DP-nya? Boleh langsung lunas?", "DP minimal 50% dari total, dibayar lewat transfer saat memesan. Pelunasan wajib paling lambat H-1. Kalau memesan di H-1 (untuk besok), pembayarannya wajib langsung lunas."],
     ["Family S dan Family M untuk berapa orang?", "Family S untuk 5 porsi, Family M untuk 10 porsi. Lauknya bisa ayam, kambing, atau campuran keduanya."],
     ["Bisa pilih lebih dari satu rasa nasi?", "Bisa. Pilih 3 rasa untuk mendapatkan Mandhi, Kabsah, dan Kabuli sekaligus dalam satu hidangan."],
     ["Bagaimana kalau jadwalnya mau diubah?", "Bisa, paling lambat H-1 sebelum tanggal pesanan diambil atau diantar. Hubungi CS outlet lewat WhatsApp, admin akan membantu mengubah jadwalnya."],
@@ -385,7 +385,7 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
         <div className="absolute inset-0 opacity-[0.08]" style={pola} />
         <div className="relative max-w-3xl mx-auto">
           <h2 className="font-serif italic text-[#C8973E] text-3xl sm:text-4xl">Sudah tahu mau pesan apa?</h2>
-          <p className="text-white/70 mt-3 text-sm">Pilih jadwal dan menu, lalu bayar DP minimal 50% atau langsung lunas. Admin akan mengonfirmasi lewat WhatsApp.</p>
+          <p className="text-white/70 mt-3 text-sm">Pilih jadwal dan menu, lalu bayar DP minimal 50% atau langsung lunas (pesan H-1 wajib lunas). Admin akan mengonfirmasi lewat WhatsApp.</p>
           <div className="mt-7 grid sm:grid-cols-2 gap-3 max-w-lg mx-auto">
             <button onClick={() => bukaPesan()} className={`${tombolEmas} py-4 rounded-xl`}>Pre Order Sekarang</button>
             <a href={`https://wa.me/${WA_CS[outlet]}?text=${encodeURIComponent(`Halo Yassalam, saya ingin bertanya tentang Pre Order di outlet ${OUTLET_LABEL[outlet]}.`)}`} target="_blank" rel="noopener noreferrer" className="py-4 rounded-xl border-2 border-[#25D366] text-[#25D366] font-bold">Chat CS Pre Order</a>

@@ -3,6 +3,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { ATURAN_AWAL, dataPoSiap, hargaMulai, jamAmbilPada, menitDari, pilihanPaket, siapkanDataPo, todayJakarta } from "../dataPo";
+import { batasPelunasan, wajibLunas } from "../aturanBayar";
 import { perkecilGambar } from "../perkecilGambar";
 import type { DataPo, Kategori, Libur, Opsi, Paket } from "../dataPo";
 
@@ -136,9 +137,11 @@ function PreOrderForm() {
   const subtotal = keranjang.reduce((s, b) => s + b.satuan * b.jumlah, 0);
   const pajak = 0; // Pre-Order tanpa pajak, sama seperti PO di POS
   const total = subtotal + pajak;
-  const dpMin = Math.ceil(total / 2);
+  // Pesan untuk besok (H-1) wajib lunas; H-2 atau lebih boleh DP 50%
+  const lunasSaja = wajibLunas(tanggal, hariIni);
+  const dpMin = lunasSaja ? total : Math.ceil(total / 2);
   const dpLainAngka = Number(dpLain.replace(/[^0-9]/g, "")) || 0;
-  const dp = dpMode === "50" ? dpMin : dpMode === "lunas" ? total : dpLainAngka;
+  const dp = lunasSaja ? total : dpMode === "50" ? dpMin : dpMode === "lunas" ? total : dpLainAngka;
   const jumlahPorsi = keranjang.reduce((s, b) => s + b.jumlah, 0);
 
   const jadwalSiap = nama.trim().length >= 2 && /^[0-9]{10,15}$/.test(wa.replace(/[^0-9]/g, "")) && !!tanggal && !!jam && jamBoleh(jam) && tanggal >= tglMin && tanggal <= tglMax && !liburTerpilih && (cara === "ambil" || alamat.trim().length >= 10);
@@ -432,10 +435,12 @@ function PreOrderForm() {
 
           <div className="bg-white border border-[#C8973E]/12 rounded-3xl p-6 sm:p-8 shadow-lg shadow-[#C8973E]/5 space-y-5">
             <div>
-              <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">Pembayaran Uang Muka</h2>
-              <p className="text-[#8B7355] text-sm mt-1">Minimal 50% dari total. Sisanya dibayar saat pesanan {cara === "antar" ? "diantar" : "diambil"}.</p>
+              <h2 className="text-xl font-bold text-[#5C3D1A] font-serif">{lunasSaja ? "Pembayaran Lunas" : "Pembayaran Uang Muka"}</h2>
+              <p className="text-[#8B7355] text-sm mt-1">{lunasSaja
+                ? "Pesanan untuk besok wajib dibayar lunas. Uang muka 50% berlaku untuk pemesanan paling lambat H-2."
+                : `Minimal 50% dari total. Pelunasan wajib paling lambat ${batasPelunasan(tanggal)} (H-1).`}</p>
             </div>
-            <div>
+            {!lunasSaja && <div>
               <label className={labelClass}>Jumlah DP</label>
               <div className="grid grid-cols-3 gap-2">
                 {([["50", "DP 50%"], ["lunas", "Lunas"], ["lain", "Nominal lain"]] as const).map(([k, t]) => (
@@ -445,7 +450,7 @@ function PreOrderForm() {
               {dpMode === "lain" && (
                 <input id="dpl" inputMode="numeric" value={dpLain} onChange={(e) => setDpLain(e.target.value)} placeholder={`Minimal ${rp(dpMin)}`} aria-label="Nominal DP" className={`${inputClass} mt-3`} />
               )}
-            </div>
+            </div>}
 
             <div className="bg-[#FDF6EC] border-2 border-[#C8973E]/20 rounded-2xl p-5">
               <p className="text-xs font-bold text-[#C8973E] mb-3 tracking-[0.15em] uppercase">Transfer ke rekening berikut</p>
@@ -463,7 +468,7 @@ function PreOrderForm() {
                     <p className="text-xs text-[#8B7355]">Jumlah transfer</p>
                     <p className="font-bold text-lg text-[#C8973E]">{rp(dp)}</p>
                   </div>
-                  <p className="text-xs text-[#8B7355] text-right">Sisa saat {cara === "antar" ? "diantar" : "diambil"}<br /><span className="font-semibold text-[#5C3D1A]">{rp(Math.max(0, total - dp))}</span></p>
+                  <p className="text-xs text-[#8B7355] text-right">{lunasSaja ? "Sisa" : "Lunasi maks. H-1"}<br /><span className="font-semibold text-[#5C3D1A]">{rp(Math.max(0, total - dp))}</span></p>
                 </div>
               </div>
 

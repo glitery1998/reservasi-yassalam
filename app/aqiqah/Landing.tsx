@@ -48,7 +48,7 @@ const BARIS: [string, Sel[]][] = [
 const LANGKAH = [
   ["Isi data anak", "Nama, tanggal & jam lahir, jenis kelamin, nama ayah & ibu. Hari ke-7 dihitung otomatis."],
   ["Pilih jadwal", "Ambil di outlet atau diantar, Senin–Sabtu pukul 10.00–15.00. Pesan paling lambat H-3."],
-  ["Pilih paket", "Pilih paket, jumlah pack & jenis nasi. Sistem mengingatkan jumlah kambing sesuai sunnah."],
+  ["Pilih paket", "Pilih paket, jumlah pax & jenis nasi. Sistem mengingatkan jumlah kambing sesuai sunnah."],
   ["Cek pratinjau & bayar", "Lihat dulu pesanan dan hangtag/stiker bertuliskan nama ananda. DP minimal 50% atau langsung lunas lewat transfer, lalu unggah foto bukti transfer."],
   ["Konfirmasi admin", "Admin mengecek pembayaran dan mengabari lewat WhatsApp. Status pesanan bisa dicek kapan saja."],
 ];
@@ -237,7 +237,7 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
             <span><b>1 paket = 1 ekor kambing</b></span>
             <span>Sunnah anak laki-laki: <b>2 ekor</b></span>
             <span>Anak perempuan: <b>1 ekor</b></span>
-            <span>Pilihan isi: <b>50 / 60 / 70 pack</b></span>
+            <span>Pilihan isi: <b>50 / 60 / 70 pax</b></span>
           </div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {PAKET.map((p) => (
@@ -256,7 +256,7 @@ function Landing({ outlet }: { outlet: "solo" | "jogja" }) {
                   <div className="grid grid-cols-3 gap-1.5 mt-3 text-center">
                     {p.harga.map((h, i) => (
                       <div key={i} className="rounded-xl bg-[#FDF6EC] border border-[#F1E7D6] py-2">
-                        <p className="text-[11px] text-[#8B7355]">{PACK[i]} pack</p>
+                        <p className="text-[11px] text-[#8B7355]">{PACK[i]} pax</p>
                         <p className="text-sm font-bold text-[#5C3D1A]">{jt(h)}</p>
                       </div>
                     ))}

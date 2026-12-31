@@ -1,3 +1,4 @@
+import { batasPelunasan, wajibLunas } from "../../pre-order/aturanBayar";
 import { NextRequest, NextResponse, after } from "next/server";
 import { hapusBukti, simpanBukti } from "../_bukti";
 import { denganCatatan } from "../_catatanWa";
@@ -221,6 +222,7 @@ export async function POST(req: NextRequest) {
   if (subtotal <= 0) return fail("Total pesanan tidak valid");
   const pajak = 0; // Pre-Order tanpa pajak, sama seperti PO di POS
   const total = subtotal + pajak;
+  if (jenis !== "aqiqah" && wajibLunas(tanggal, hariIni) && dpAmount !== total) return fail(`Pre Order untuk besok wajib dibayar lunas (${formatRupiah(total)}). Muat ulang halaman, lalu coba lagi.`);
   if (!Number.isInteger(dpAmount) || dpAmount * 2 < total) return fail(`DP minimal 50% dari total (${formatRupiah(Math.ceil(total / 2))})`);
   if (dpAmount > total) return fail("Nominal DP melebihi total pesanan");
 
@@ -279,7 +281,7 @@ export async function POST(req: NextRequest) {
   const pesanPelanggan =
     `Assalamu'alaikum ${nama},\n\nTerima kasih, ${label} Anda di Yassalam ${OUTLET_LABEL[outlet]} sudah kami terima.\n\n` +
     `No. pesanan: *${po.kode}*\n${anak}${cara === "antar" ? "Diantar" : "Diambil"}: ${waktu}\n${rincian}\n\n` +
-    `Total: ${formatRupiah(total)}\nDP dibayar: ${formatRupiah(dpAmount)}\n\n` +
+    `Total: ${formatRupiah(total)}\n${dpAmount >= total ? "Dibayar lunas" : "DP dibayar"}: ${formatRupiah(dpAmount)}\n${jenis !== "aqiqah" && dpAmount < total ? `Pelunasan ${formatRupiah(total - dpAmount)} wajib paling lambat ${batasPelunasan(tanggal)}\n` : ""}\n` +
     `Status: *menunggu konfirmasi admin*. Kami kabari lagi setelah bukti transfer dicek.\n\nCek pesanan: ${linkStatus}`;
   const nomorAdmin = (set[`admin_notif_wa_${outlet}`] || "").split(",").map((n) => n.trim()).filter(Boolean);
   const pesanAdmin =

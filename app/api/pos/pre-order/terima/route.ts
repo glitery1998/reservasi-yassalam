@@ -1,3 +1,4 @@
+import { batasPelunasan } from "../../../../pre-order/aturanBayar";
 import { after, NextRequest, NextResponse } from "next/server";
 import { OUTLET_LABEL, formatRupiah, formatTanggal, kirimWa, kirimWaBerkas, normalizeWhatsapp, posKeyValid, supabaseAdmin } from "../../../pre-order/_po";
 import { namaPdf } from "../../../pre-order/_pdf";
@@ -44,7 +45,7 @@ export async function POST(req: NextRequest) {
     `${po.cara === "antar" ? "Diantar" : "Diambil"}: ${formatTanggal(po.tanggal)}, ${String(po.jam).slice(0, 5)}\n` +
     (po.cara === "antar" ? `Ongkos kirim: ${ongkir > 0 ? formatRupiah(ongkir) : "gratis"}\n` : "") +
     `DP diterima: ${formatRupiah(po.dp_amount)}\n` +
-    (sisa > 0 ? `Sisa dibayar saat ${po.cara === "antar" ? "diantar" : "diambil"}: ${formatRupiah(sisa)}\n` : `Pesanan sudah lunas.\n`) +
+    (sisa > 0 ? `${catatanAqiqah(po.catatan) ? `Sisa dibayar saat ${po.cara === "antar" ? "diantar" : "diambil"}` : `Pelunasan paling lambat ${batasPelunasan(po.tanggal)}`}: ${formatRupiah(sisa)}\n` : `Pesanan sudah lunas.\n`) +
     `\n`;
   const tautan = `Cek status pesanan: ${req.nextUrl.origin}/pre-order/${po.token}\n\nJazakumullah khairan 🙏`;
   const pdf = `${req.nextUrl.origin}/api/pre-order/${po.token}/konfirmasi.pdf`;

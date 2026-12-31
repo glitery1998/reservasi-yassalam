@@ -1,4 +1,5 @@
 import { jsPDF } from "jspdf";
+import { batasPelunasan } from "../../pre-order/aturanBayar";
 import { PENANDA_AQIQAH, binBinti, catatanAqiqah, ortuCetak, tanggalPanjang, teksAnakKe } from "../../aqiqah/sunnah";
 import { LOGO_PNG, LOGO_RASIO } from "./_logo";
 import { OUTLET_LABEL, formatRupiah } from "./_po";
@@ -131,7 +132,7 @@ export function buatPdfPesanan(po: PesananPo, items: ItemPo[]): ArrayBuffer {
   uang(`${po.status === "diterima" ? "Sudah dibayar" : "Ditransfer"} (a.n. ${aman(po.nama_pengirim)})`, po.dp_amount, HIJAU, true);
   pdf.setFillColor(...KREM); pdf.roundedRect(M, y - 1.5, LEBAR, 12, 2, 2, "F");
   huruf(11, TINTA, true);
-  pdf.text(sisa > 0 ? `Sisa dibayar saat ${antar ? "diantar" : "diambil"}` : "Sisa pembayaran", M + 4, y + 6);
+  pdf.text(sisa <= 0 ? "Sisa pembayaran" : aqiqah ? `Sisa dibayar saat ${antar ? "diantar" : "diambil"}` : `Pelunasan paling lambat ${batasPelunasan(po.tanggal)}`, M + 4, y + 6);
   pdf.text(sisa > 0 ? formatRupiah(sisa) : "LUNAS", KANAN - 4, y + 6, { align: "right" });
 
   const n = pdf.getNumberOfPages();

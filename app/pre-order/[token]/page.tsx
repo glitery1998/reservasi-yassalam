@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Image from "next/image";
 import { PENANDA_AQIQAH, binBinti, catatanAqiqah, tanggalPanjang, teksAnakKe } from "../../aqiqah/sunnah";
+import { batasPelunasan } from "../aturanBayar";
 import type { DataAqiqah } from "../../aqiqah/sunnah";
 
 type Pesanan = {
@@ -120,7 +121,7 @@ export default function StatusPreOrderPage() {
             {ongkir > 0 && <div className="flex justify-between text-[#8B7355]"><span>Ongkos kirim</span><span>{rp(ongkir)}</span></div>}
             <div className="flex justify-between text-[#5C3D1A] font-bold"><span>Total</span><span>{rp(p.total + ongkir)}</span></div>
             <div className="flex justify-between text-[#1F6B40] font-bold"><span>DP ditransfer</span><span>{rp(p.dp_amount)}</span></div>
-            <div className="flex justify-between text-[#5C3D1A] font-bold"><span>Sisa dibayar saat {p.cara === "antar" ? "diantar" : "diambil"}</span><span>{rp(sisa)}</span></div>
+            <div className="flex justify-between text-[#5C3D1A] font-bold"><span>{aqiqah ? `Sisa dibayar saat ${p.cara === "antar" ? "diantar" : "diambil"}` : sisa > 0 ? `Pelunasan paling lambat ${batasPelunasan(p.tanggal)}` : "Sisa pembayaran"}</span><span>{rp(sisa)}</span></div>
           </div>
         </div>
 
